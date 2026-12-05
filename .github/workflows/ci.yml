@@ -1,0 +1,43 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        node: [20, 22, 24]
+        include:
+          # Permissão de arquivo e caminho de configuração mudam por sistema.
+          - os: macos-latest
+            node: 22
+          - os: windows-latest
+            node: 22
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - run: bun run test
+      - run: bun run build
+      # O pacote construído roda com o Node puro, como depois de `npm install -g pinga-cli`.
+      - run: node dist/cli.js --version
+      - name: Instalação pelo tarball do npm
+        shell: bash
+        run: |
+          npm pack
+          npm install -g ./pinga-cli-*.tgz
+          pinga --version
+          pinga --help > /dev/null
