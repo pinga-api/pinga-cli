@@ -14,6 +14,17 @@ export class CliError extends Error {
   }
 }
 
+/**
+ * Falha que o comando já relatou na própria saída (ex.: `templates push` com um template recusado
+ * entre vários). Só muda o código de saída para 1; o despachante não imprime mais nada.
+ */
+export class ReportedFailure extends Error {
+  constructor() {
+    super("falha já relatada");
+    this.name = "ReportedFailure";
+  }
+}
+
 export const ExitCode = {
   Ok: 0,
   Failure: 1,

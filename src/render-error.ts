@@ -1,5 +1,5 @@
 import { PingaError } from "@pinga/sdk";
-import { CliError, ExitCode, UsageError } from "./errors.js";
+import { CliError, ExitCode, ReportedFailure, UsageError } from "./errors.js";
 
 export interface RenderedError {
   exitCode: number;
@@ -7,6 +7,8 @@ export interface RenderedError {
   lines: string[];
   /** Documento do `--json`. */
   json: { error: Record<string, unknown> };
+  /** O comando já escreveu a falha; nada mais a imprimir. */
+  reported?: boolean;
 }
 
 /**
@@ -15,6 +17,10 @@ export interface RenderedError {
  * ou abrir chamado.
  */
 export function renderError(error: unknown): RenderedError {
+  if (error instanceof ReportedFailure) {
+    return { exitCode: ExitCode.Failure, lines: [], json: { error: {} }, reported: true };
+  }
+
   if (error instanceof UsageError) {
     return {
       exitCode: ExitCode.Usage,

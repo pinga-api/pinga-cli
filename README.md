@@ -81,6 +81,49 @@ pinga deliveries get 0193a1b2-... --html > email.html
 A listagem mostra 20 por página (`--limit` até 100). Para a página seguinte, passe o `--cursor`
 que o comando imprime; `--all` percorre todas.
 
+## Templates como código
+
+Versione os templates no git e publique pelo seu CI.
+
+```bash
+pinga templates pull                  # todos os templates → templates/<slug>/template.json
+pinga templates pull boas_vindas      # só esses slugs
+git add templates && git commit -m "templates: estado atual"
+
+# edite templates/boas_vindas/template.json, e então:
+pinga templates push --dry-run        # o que mudaria
+pinga templates push --message "novo assunto"
+```
+
+Cada `template.json` é o envelope `pinga.template.v1` da versão ativa, o mesmo do export do
+painel, sem o `exported_at` (que mudaria a cada `pull` e sujaria o diff).
+
+O `push` decide por template:
+
+| Situação | O que acontece |
+|---|---|
+| Slug não existe na Pinga | importa o arquivo como versão 1 |
+| Igual à versão ativa | nada — `pull` seguido de `push` não cria versão |
+| Conteúdo diferente | grava o rascunho e publica a próxima versão |
+| Só nome, descrição ou remetente diferentes | atualiza o template, sem versão nova |
+
+- Num template visual (com `document`), só o `document` e as `variables` contam: `subject`, `mjml`
+  e `text_body` são derivados dele.
+- Se um template falha, os demais seguem e o comando sai com código `1`. Arquivo inválido barra tudo
+  antes da primeira escrita.
+- Os caminhos podem ser um `template.json`, o diretório de um slug ou um diretório com vários
+  (padrão: `templates/`, ou `--dir`).
+
+No CI, com a chave num secret:
+
+```yaml
+- run: npx pinga-cli templates push --message "$COMMIT_MESSAGE"
+  env:
+    PINGA_API_KEY: ${{ secrets.PINGA_API_KEY }}
+    # Pela env, nunca interpolado no `run`: a mensagem de commit é texto de quem fez o commit.
+    COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+```
+
 ## Saída, erros e códigos de saída
 
 - `--json` em qualquer comando: o resultado vai como JSON para o stdout. Avisos e dicas vão sempre
