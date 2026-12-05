@@ -1,0 +1,37 @@
+# Publica no npm quando um release é publicado no GitHub (tag `v<versão>`).
+#
+# Trusted Publishing (OIDC): sem token. O npm confia neste repositório + este arquivo de workflow,
+# configurados no pacote pinga-cli. Renomear este arquivo quebra a publicação até o npm ser
+# reconfigurado. A proveniência sai automática na publicação por OIDC.
+name: publish
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - run: bun run test
+      - run: bun run build
+      - name: Tag e package.json concordam
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          if [ "v${version}" != "${GITHUB_REF_NAME}" ]; then
+            echo "Tag ${GITHUB_REF_NAME} não corresponde ao package.json (${version})" >&2
+            exit 1
+          fi
+      - run: npm publish --provenance --access public
