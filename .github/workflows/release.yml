@@ -1,8 +1,9 @@
 # Publica no npm quando um release é publicado no GitHub (tag `v<versão>`).
 #
 # Trusted Publishing (OIDC): sem token. O npm confia neste repositório + este arquivo de workflow,
-# configurados no pacote pinga-cli. Renomear este arquivo quebra a publicação até o npm ser
-# reconfigurado. A proveniência sai automática na publicação por OIDC.
+# configurados no pacote pinga-cli, com o environment `npm`. Renomear este arquivo ou trocar o
+# environment quebra a publicação até o npm ser reconfigurado. A proveniência sai automática na
+# publicação por OIDC.
 name: publish
 
 on:
@@ -16,6 +17,8 @@ permissions:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    # Tem de bater com o "Environment name" do publicador confiável no npm.
+    environment: npm
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
