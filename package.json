@@ -1,6 +1,6 @@
 {
   "name": "pinga-cli",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "CLI oficial do Pinga — API de email transacional (pinga.api.br)",
   "license": "MIT",
   "author": "Pinga <dev@pinga.api.br>",
@@ -12,12 +12,21 @@
   "bugs": {
     "url": "https://github.com/pinga-api/pinga-cli/issues"
   },
-  "keywords": ["pinga", "email", "transactional-email", "cli"],
+  "keywords": [
+    "pinga",
+    "email",
+    "transactional-email",
+    "cli"
+  ],
   "type": "module",
   "bin": {
     "pinga": "dist/cli.js"
   },
-  "files": ["dist", "README.md", "LICENSE"],
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
   "engines": {
     "node": ">=20"
   },
@@ -28,7 +37,8 @@
     "test:watch": "vitest",
     "smoke": "vitest run --config vitest.smoke.config.ts",
     "dev": "bun src/cli.ts",
-    "prepublishOnly": "bun run build"
+    "prepublishOnly": "bun run build",
+    "build:bin": "bun build src/cli.ts --compile --minify --outfile bin/pinga"
   },
   "dependencies": {
     "@pinga/sdk": "^0.1.0"

@@ -12,6 +12,9 @@
 //
 //   PINGA_SMOKE_BASE_URL=... PINGA_SMOKE_API_KEY=pg_test_... PINGA_SMOKE_FROM=no-reply@seu-dominio \
 //   PINGA_SMOKE_TO=sink@seu-dominio bun run smoke
+//
+// `PINGA_SMOKE_BIN=./bin/pinga` roda a mesma suíte contra um binário compilado (`bun run build:bin`)
+// em vez do `dist/cli.js` com o Node.
 import { execFile } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
@@ -22,6 +25,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 const baseUrl = process.env.PINGA_SMOKE_BASE_URL?.replace(/\/+$/, "");
 const runId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 const cli = fileURLToPath(new URL("../../dist/cli.js", import.meta.url));
+const binary = process.env.PINGA_SMOKE_BIN ? path.resolve(process.env.PINGA_SMOKE_BIN) : undefined;
 
 interface Tenant {
   apiKey: string;
@@ -58,8 +62,8 @@ describe.skipIf(!baseUrl)("smoke do binário contra a API", () => {
   const pinga = (args: string[], stdin?: string, extraEnv: Record<string, string> = {}): Promise<CliResult> =>
     new Promise((resolve) => {
       const child = execFile(
-        process.execPath,
-        [cli, ...args],
+        binary ?? process.execPath,
+        binary ? args : [cli, ...args],
         // Sem PINGA_API_KEY no ambiente: a chave vem do perfil gravado pelo login.
         { env: { PATH: process.env.PATH, PINGA_CONFIG_DIR: configDir, ...extraEnv }, timeout: 60_000 },
         (error, stdout, stderr) => {

@@ -1,24 +1,107 @@
-# Publica no npm quando um release é publicado no GitHub (tag `v<versão>`).
+# Release: dispara quando um release é publicado no GitHub (tag `v<versão>`).
 #
-# Trusted Publishing (OIDC): sem token. O npm confia neste repositório + este arquivo de workflow,
-# configurados no pacote pinga-cli, com o environment `npm`. Renomear este arquivo ou trocar o
-# environment quebra a publicação até o npm ser reconfigurado. A proveniência sai automática na
-# publicação por OIDC.
-name: publish
+# 1. check      typecheck, testes e tag == package.json
+# 2. binaries   `bun build --compile` por alvo; macOS compila e assina (ad hoc) num runner macOS
+# 3. smoke      cada binário roda no sistema nativo dele
+# 4. npm        publica pinga-cli por Trusted Publishing (OIDC), só se os binários passaram
+# 5. assets     anexa os pacotes e o SHA256SUMS ao release
+# 6. homebrew   regrava Formula/pinga.rb no tap pinga-api/homebrew-tap e instala por brew
+#
+# Trusted Publishing: o npm confia neste repositório + este arquivo (release.yml) + o environment
+# `npm`. Renomear o arquivo ou trocar o environment quebra a publicação até o npm ser reconfigurado.
+name: release
 
 on:
   release:
     types: [published]
 
-permissions:
-  contents: read
-  id-token: write
+permissions: {}
 
 jobs:
-  publish:
+  check:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - run: bun run test
+      - name: Tag e package.json concordam
+        id: version
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          if [ "v${version}" != "${GITHUB_REF_NAME}" ]; then
+            echo "Tag ${GITHUB_REF_NAME} não corresponde ao package.json (${version})" >&2
+            exit 1
+          fi
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+
+  binaries:
+    needs: check
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-latest
+            targets: linux-x64 linux-arm64 windows-x64
+          - os: macos-latest
+            targets: darwin-arm64 darwin-x64
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: scripts/package-binaries.sh "${{ needs.check.outputs.version }}" out ${{ matrix.targets }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: binaries-${{ matrix.os }}
+          path: out/*
+          if-no-files-found: error
+
+  smoke:
+    needs: [check, binaries]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: linux-x64
+          - os: ubuntu-24.04-arm
+            target: linux-arm64
+          - os: macos-latest
+            target: darwin-arm64
+          - os: windows-latest
+            target: windows-x64
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: binaries-*
+          merge-multiple: true
+          path: out
+      - name: Binário roda no sistema nativo
+        shell: bash
+        run: scripts/smoke-binary.sh "out/pinga-v${{ needs.check.outputs.version }}-${{ matrix.target }}" "${{ needs.check.outputs.version }}"
+
+  npm:
+    needs: [check, smoke]
     runs-on: ubuntu-latest
     # Tem de bater com o "Environment name" do publicador confiável no npm.
     environment: npm
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@v5
       - uses: oven-sh/setup-bun@v2
@@ -27,14 +110,88 @@ jobs:
           node-version: 24
           registry-url: https://registry.npmjs.org
       - run: bun install --frozen-lockfile
-      - run: bun run typecheck
-      - run: bun run test
       - run: bun run build
-      - name: Tag e package.json concordam
-        run: |
-          version="$(node -p "require('./package.json').version")"
-          if [ "v${version}" != "${GITHUB_REF_NAME}" ]; then
-            echo "Tag ${GITHUB_REF_NAME} não corresponde ao package.json (${version})" >&2
-            exit 1
-          fi
       - run: npm publish --provenance --access public
+
+  assets:
+    needs: [check, smoke]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: binaries-*
+          merge-multiple: true
+          path: out
+      - name: SHA256SUMS e upload para o release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd out
+          sha256sum pinga-v* > SHA256SUMS
+          cat SHA256SUMS
+          gh release upload "${GITHUB_REF_NAME}" pinga-v* SHA256SUMS --clobber --repo "${GITHUB_REPOSITORY}"
+
+  homebrew:
+    needs: [check, assets]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      pushed: ${{ steps.push.outputs.pushed }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: oven-sh/setup-bun@v2
+      - name: Gera a fórmula a partir do SHA256SUMS publicado
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "${GITHUB_REF_NAME}" --pattern SHA256SUMS --repo "${GITHUB_REPOSITORY}"
+          bun scripts/homebrew-formula.ts "${{ needs.check.outputs.version }}" SHA256SUMS > pinga.rb
+          cat pinga.rb
+      # Token fine-grained com "Contents: read and write" só no repositório pinga-api/homebrew-tap.
+      # (A organização desativa chaves de deploy, por isso não é uma.)
+      - name: Publica no tap
+        id: push
+        env:
+          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          if [ -z "${TAP_TOKEN}" ]; then
+            echo "::warning::HOMEBREW_TAP_TOKEN não configurado; a fórmula não foi publicada."
+            { echo '### Fórmula não publicada (sem HOMEBREW_TAP_TOKEN)'; echo '```ruby'; cat pinga.rb; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            echo "pushed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git clone "https://x-access-token:${TAP_TOKEN}@github.com/pinga-api/homebrew-tap.git" tap
+          mkdir -p tap/Formula
+          cp pinga.rb tap/Formula/pinga.rb
+          cd tap
+          git config user.name "pinga-cli release"
+          git config user.email "dev@pinga.api.br"
+          git add Formula/pinga.rb
+          if git diff --cached --quiet; then
+            echo "Fórmula já está em dia."
+          else
+            git commit -m "pinga ${VERSION}"
+            git push origin HEAD
+          fi
+          echo "pushed=true" >> "$GITHUB_OUTPUT"
+
+  homebrew-install:
+    needs: [check, homebrew]
+    if: needs.homebrew.outputs.pushed == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    permissions: {}
+    steps:
+      - uses: Homebrew/actions/setup-homebrew@master
+      - name: brew install pinga-api/tap/pinga
+        run: |
+          brew install pinga-api/tap/pinga
+          pinga --version | grep -F "pinga ${{ needs.check.outputs.version }}"
+          brew test pinga

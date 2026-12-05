@@ -41,3 +41,62 @@ jobs:
           npm install -g ./pinga-cli-*.tgz
           pinga --version
           pinga --help > /dev/null
+
+  # O mesmo caminho do release, sem publicar: compila, empacota e roda cada binário no sistema dele.
+  binaries:
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-latest
+            targets: linux-x64 windows-x64
+          - os: macos-latest
+            targets: darwin-arm64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: scripts/package-binaries.sh "$(node -p "require('./package.json').version")" out ${{ matrix.targets }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: binaries-${{ matrix.os }}
+          path: out/*
+          if-no-files-found: error
+
+  binaries-smoke:
+    needs: binaries
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: linux-x64
+          - os: macos-latest
+            target: darwin-arm64
+          - os: windows-latest
+            target: windows-x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: binaries-*
+          merge-multiple: true
+          path: out
+      - shell: bash
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          scripts/smoke-binary.sh "out/pinga-v${version}-${{ matrix.target }}" "${version}"
+
+  homebrew-formula:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: oven-sh/setup-bun@v2
+      - name: A fórmula gerada é Ruby válido
+        run: |
+          for t in darwin-arm64 darwin-x64 linux-arm64 linux-x64; do
+            echo "$(printf '%064d' 0)  pinga-v0.0.0-$t.tar.gz"
+          done > SHA256SUMS
+          bun scripts/homebrew-formula.ts 0.0.0 SHA256SUMS > pinga.rb
+          ruby -c pinga.rb
