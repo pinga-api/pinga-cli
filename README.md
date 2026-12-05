@@ -124,6 +124,37 @@ No CI, com a chave num secret:
     COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
 ```
 
+## Domínios remetentes
+
+```bash
+pinga domains check                    # todos os domínios da organização
+pinga domains check loja.com.br        # só esse
+pinga domains check --refresh          # reconsulta DKIM e DNS antes de mostrar
+```
+
+Mostra o estado do DKIM, do SPF, do DMARC e do MX. Domínio ainda não verificado vem com a tabela dos
+registros DNS a configurar; domínio verificado sem SPF ou DMARC vem com o registro recomendado. Sai
+com código `1` se algum domínio mostrado não estiver verificado, o que serve de checagem no CI.
+`--refresh` faz escrita na API (reconsulta) e exige chave com escopo total.
+
+## Verificar assinatura de webhook
+
+Confere o header `X-Webhook-Signature` contra o corpo bruto e o segredo, localmente, do mesmo jeito
+que o seu endpoint deve conferir. Útil para depurar uma integração que recusa entregas.
+
+```bash
+export PINGA_WEBHOOK_SECRET="whsec_..."
+pinga webhooks verify --payload-file corpo.json --signature "t=1764950000,v1=5257a8..."
+```
+
+- o corpo precisa ser o **bruto**, exatamente como chegou: JSON reformatado não confere;
+- o segredo vem de `PINGA_WEBHOOK_SECRET`, `--secret-file` ou `--secret` (este fica no histórico do
+  shell). Na rotação, passe o novo e o antigo: vale se conferir com qualquer um;
+- assinatura com mais de 5 minutos é recusada; para um corpo capturado há tempo, use
+  `--ignore-timestamp` (ou `--tolerance <segundos>`);
+- sai com `0` se confere e `1` se não, dizendo o motivo (`signature_mismatch`,
+  `timestamp_out_of_tolerance`, `malformed_signature`). O segredo nunca aparece na saída.
+
 ## Saída, erros e códigos de saída
 
 - `--json` em qualquer comando: o resultado vai como JSON para o stdout. Avisos e dicas vão sempre
@@ -133,7 +164,8 @@ No CI, com a chave num secret:
   `{ "error": { "type", "status", "title", "detail", "trace_id", "errors", "variable_errors" } }`.
 - Códigos de saída: `0` sucesso, `1` falha (API, rede, configuração), `2` erro de uso (flag
   desconhecida, argumento faltando).
-- A API key nunca aparece na saída do CLI, nem em `--json`, nem em mensagem de erro.
+- A API key nunca aparece na saída do CLI, nem em `--json`, nem em mensagem de erro. O mesmo vale
+  para o segredo de webhook.
 
 ## Ambiente
 
@@ -143,6 +175,7 @@ No CI, com a chave num secret:
 | `PINGA_PROFILE` | perfil padrão (padrão: `default`) |
 | `PINGA_BASE_URL` | URL da API (padrão: `https://api.pinga.api.br`) |
 | `PINGA_CONFIG_DIR` | diretório do `config.json` |
+| `PINGA_WEBHOOK_SECRET` | segredo para `pinga webhooks verify` |
 
 ## Desenvolvimento
 

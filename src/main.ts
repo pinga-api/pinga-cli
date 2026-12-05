@@ -3,7 +3,9 @@ import type { Command, OptionsConfig, Values } from "./command.js";
 import { login, logout } from "./commands/auth.js";
 import { deliveriesGet, deliveriesList } from "./commands/deliveries.js";
 import { emailsSend } from "./commands/emails.js";
+import { domainsCheck } from "./commands/domains.js";
 import { templatesPull, templatesPush } from "./commands/templates.js";
+import { webhooksVerify } from "./commands/webhooks.js";
 import { Context } from "./context.js";
 import { ExitCode, redact, UsageError } from "./errors.js";
 import type { Io } from "./io.js";
@@ -18,6 +20,8 @@ export const COMMANDS: readonly Command[] = [
   deliveriesGet,
   templatesPull,
   templatesPush,
+  domainsCheck,
+  webhooksVerify,
 ];
 
 const GLOBAL_OPTIONS = {
@@ -35,10 +39,11 @@ const GLOBAL_HELP = `Opções globais:
   -h, --help            mostra a ajuda`;
 
 const ENVIRONMENT_HELP = `Ambiente:
-  PINGA_API_KEY     API key; tem precedência sobre o arquivo de configuração
-  PINGA_PROFILE     perfil padrão
-  PINGA_BASE_URL    URL da API
-  PINGA_CONFIG_DIR  diretório do config.json (padrão: ~/.config/pinga; %APPDATA%\\pinga no Windows)`;
+  PINGA_API_KEY         API key; tem precedência sobre o arquivo de configuração
+  PINGA_PROFILE         perfil padrão
+  PINGA_BASE_URL        URL da API
+  PINGA_CONFIG_DIR      diretório do config.json (padrão: ~/.config/pinga; %APPDATA%\\pinga no Windows)
+  PINGA_WEBHOOK_SECRET  segredo para \`pinga webhooks verify\``;
 
 /**
  * Executa o CLI e devolve o código de saída: `0` sucesso, `1` falha (API, rede, configuração),
