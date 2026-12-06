@@ -4,6 +4,7 @@ import { PingaError, type Pinga, type Template } from "@pinga/sdk";
 import { booleanFlag, stringFlag, type Command } from "../command.js";
 import type { Context } from "../context.js";
 import { CliError, ReportedFailure } from "../errors.js";
+import { quoteSlug } from "../format.js";
 import { renderError } from "../render-error.js";
 import {
   diff,
@@ -60,7 +61,7 @@ Opções:
     const invalid = targets.filter((target) => !SAFE_SLUG.test(target.slug)).map((target) => target.slug);
     if (invalid.length > 0) {
       throw new CliError(
-        `Slug ${invalid.map((slug) => JSON.stringify(slug)).join(", ")} não serve como nome de diretório; nada foi gravado. Baixe com outro nome à mão.`,
+        `Slug ${invalid.map((slug) => quoteSlug(slug)).join(", ")} não serve como nome de diretório; nada foi gravado. Baixe com outro nome à mão.`,
       );
     }
 
@@ -149,7 +150,7 @@ Opções:
     for (const file of files) {
       const local = parseTemplateFile(await readFile(file, "utf8"), file);
       const other = seen.get(local.template.slug);
-      if (other) throw new CliError(`Slug "${local.template.slug}" aparece em ${other} e em ${file}.`);
+      if (other) throw new CliError(`Slug ${quoteSlug(local.template.slug)} aparece em ${other} e em ${file}.`);
       seen.set(local.template.slug, file);
       locals.push({ file, local });
     }
@@ -188,7 +189,7 @@ async function pushOne(
   const base = { slug, path: file, warnings: [] as string[] };
   const dirName = path.basename(path.dirname(file));
   if (path.basename(file) === TEMPLATE_FILE && dirName !== slug && dirName !== ".") {
-    base.warnings.push(`o diretório "${dirName}" não tem o nome do slug "${slug}"; vale o slug do arquivo.`);
+    base.warnings.push(`o diretório ${quoteSlug(dirName)} não tem o nome do slug ${quoteSlug(slug)}; vale o slug do arquivo.`);
   }
 
   const existing = await findBySlug(pinga, slug);
