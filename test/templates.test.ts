@@ -300,15 +300,24 @@ describe("pinga templates push", () => {
     expect(result.stderr).toContain('"x\\u007fy" aparece em');
   });
 
-  it("slug e caminho hostis (ESC, C1, bidi) não saem crus em push", async () => {
+  it("slug hostil (ESC, C1, bidi) não sai cru em push", async () => {
     const dir = await workdir();
-    const slug = "x\u001b[2Jy\u009bz\u202ew";
-    const sub = path.join(dir, "a\u001bb\u202e");
-    await mkdir(sub, { recursive: true });
-    await writeFile(path.join(sub, "template.json"), serialize(toFile(rawEnvelope({ slug }))));
+    await writeTemplate(dir, rawEnvelope({ slug: "x" }));
+    const file = path.join(dir, "x", "template.json");
+    await writeFile(file, serialize(toFile(rawEnvelope({ slug: "x\u001b[2Jy\u009bz\u202ew" }))));
     const result = await run(["templates", "push", dir, "--dry-run"], { env, responses: [problem(404)] });
     for (const out of [result.stdout, result.stderr]) expect(out).not.toMatch(/[\u001b\u009b\u202e]/);
     expect(result.stdout).toContain("x\\u001b[2Jy\\u009bz\\u202ew");
+  });
+
+  // ESC é inválido em nome de arquivo no Windows: só aqui o diretório hostil é criado de verdade.
+  it.skipIf(process.platform === "win32")("caminho hostil (ESC, bidi) não sai cru em push", async () => {
+    const dir = await workdir();
+    const sub = path.join(dir, "a\u001bb\u202e");
+    await mkdir(sub, { recursive: true });
+    await writeFile(path.join(sub, "template.json"), serialize(toFile(rawEnvelope({ slug: "x" }))));
+    const result = await run(["templates", "push", dir, "--dry-run"], { env, responses: [problem(404)] });
+    for (const out of [result.stdout, result.stderr]) expect(out).not.toMatch(/[\u001b\u009b\u202e]/);
   });
 
   it("diretório sem template.json", async () => {

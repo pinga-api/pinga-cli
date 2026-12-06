@@ -137,7 +137,7 @@ Opções:
   async run(ctx, values, paths) {
     const roots = paths.length > 0 ? paths : [stringFlag(values, "dir") ?? DEFAULT_DIR];
     const files = await findTemplateFiles(roots);
-    if (files.length === 0) throw new CliError(`Nenhum ${TEMPLATE_FILE} encontrado em ${roots.join(", ")}.`);
+    if (files.length === 0) throw new CliError(`Nenhum ${TEMPLATE_FILE} encontrado em ${roots.map(escapeSlug).join(", ")}.`);
 
     const dryRun = booleanFlag(values, "dry-run");
     const message = stringFlag(values, "message") ?? "pinga templates push";
