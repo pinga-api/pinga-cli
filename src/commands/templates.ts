@@ -4,7 +4,7 @@ import { PingaError, type Pinga, type Template } from "@pinga/sdk";
 import { booleanFlag, stringFlag, type Command } from "../command.js";
 import type { Context } from "../context.js";
 import { CliError, ReportedFailure } from "../errors.js";
-import { quoteSlug } from "../format.js";
+import { escapeSlug, quoteSlug } from "../format.js";
 import { renderError } from "../render-error.js";
 import {
   diff,
@@ -89,7 +89,7 @@ Opções:
     }
     for (const result of results) {
       const version = result.version != null ? ` v${result.version}` : "";
-      ctx.out(`${result.status === "written" ? "↓" : "="} ${result.slug}${version}  ${result.path}${result.status === "unchanged" ? " (sem mudanças)" : ""}`);
+      ctx.out(`${result.status === "written" ? "↓" : "="} ${escapeSlug(result.slug)}${version}  ${result.path}${result.status === "unchanged" ? " (sem mudanças)" : ""}`);
     }
   },
 };
@@ -170,7 +170,7 @@ Opções:
           warnings: [],
           error: rendered.json.error,
         });
-        if (!ctx.json) ctx.err(`✗ ${local.template.slug} (${file})\n${rendered.lines.map((line) => `  ${line}`).join("\n")}`);
+        if (!ctx.json) ctx.err(`✗ ${escapeSlug(local.template.slug)} (${file})\n${rendered.lines.map((line) => `  ${line}`).join("\n")}`);
       }
     }
 
@@ -285,7 +285,7 @@ function report(ctx: Context, results: PushResult[], dryRun: boolean): void {
     const version = result.version != null ? ` (v${result.version})` : "";
     const fields = result.changes ? [...result.changes.metadata, ...result.changes.content] : [];
     const detail = fields.length > 0 && result.action !== "unchanged" ? `: ${fields.join(", ")}` : "";
-    ctx.out(`${label.symbol} ${result.slug} ${dryRun ? label.planned : label.done}${version}${detail}`);
+    ctx.out(`${label.symbol} ${escapeSlug(result.slug)} ${dryRun ? label.planned : label.done}${version}${detail}`);
     for (const warning of result.warnings) ctx.err(`  aviso: ${warning}`);
   }
   const failed = results.filter((result) => result.action === "failed").length;
