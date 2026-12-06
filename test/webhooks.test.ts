@@ -85,3 +85,50 @@ describe("pinga webhooks verify", () => {
     expect(result.stderr).toContain("malformed_signature");
   });
 });
+
+describe("pinga webhooks verify: bytes, redação e corpo", () => {
+  const signBytes = (body: Buffer, key: string, t = now()) =>
+    `t=${t},v1=${createHmac("sha256", key).update(Buffer.concat([Buffer.from(`${t}.`), body])).digest("hex")}`;
+
+  it("stdin com caractere multibyte partido entre chunks confere (lê bytes, não texto)", async () => {
+    const body = Buffer.from(JSON.stringify({ id: "evt_2", type: "email.delivered", created_at: "2026-12-05T12:00:00Z", data: { nome: "Conceição" } }));
+    const cut = body.indexOf(Buffer.from("ç")) + 1; // no meio dos dois bytes do ç
+    const result = await run(["webhooks", "verify", "--payload-file", "-", "--signature", signBytes(body, secret), "--secret", secret], {
+      stdin: [new Uint8Array(body.subarray(0, cut)), new Uint8Array(body.subarray(cut))],
+    });
+    expect(result.stderr).not.toContain("signature_mismatch");
+    expect(result.code).toBe(0);
+  });
+
+  it("stdin com byte que não é UTF-8 é assinado sobre os bytes, sem virar U+FFFD", async () => {
+    const body = Buffer.concat([Buffer.from('{"id":"evt_3","type":"email.delivered","created_at":"2026-12-05T12:00:00Z","x":"'), Buffer.from([0xff]), Buffer.from('"}')]);
+    const result = await run(["webhooks", "verify", "--payload-file", "-", "--signature", signBytes(body, secret), "--secret", secret, "--json"], {
+      stdin: [new Uint8Array(body.subarray(0, 40)), new Uint8Array(body.subarray(40))],
+    });
+    expect(result.stdout).not.toContain("signature_mismatch");
+    expect(result.code).toBe(0);
+  });
+
+  it("o segredo do webhook ecoado no corpo sai redigido na saída --json", async () => {
+    const leaky = JSON.stringify({ id: "evt_4", type: "email.delivered", created_at: "2026-12-05T12:00:00Z", data: { note: secret } });
+    const result = await run(["webhooks", "verify", "--payload", leaky, "--signature", sign(leaky, secret), "--secret", secret, "--json"]);
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain("[redacted]");
+    expect(result.stdout + result.stderr).not.toContain(secret);
+  });
+
+  it("segredo curto também é redigido", async () => {
+    const short = "s3cr3t";
+    const leaky = JSON.stringify({ id: "evt_5", type: "email.delivered", created_at: "2026-12-05T12:00:00Z", data: { note: short } });
+    const result = await run(["webhooks", "verify", "--payload", leaky, "--signature", sign(leaky, short), "--secret", short, "--json"]);
+    expect(result.code).toBe(0);
+    expect(result.stdout + result.stderr).not.toContain(short);
+  });
+
+  it("corpo assinado que é JSON null: erro claro, não 'Erro inesperado'", async () => {
+    const result = await run(["webhooks", "verify", "--payload", "null", "--signature", sign("null", secret), "--secret", secret]);
+    expect(result.code).not.toBe(0);
+    expect(result.stderr).toContain("não é um evento de webhook");
+    expect(result.stderr).not.toContain("inesperado");
+  });
+});

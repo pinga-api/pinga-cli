@@ -67,10 +67,10 @@ Opções:
     const domains: SenderDomain[] = [];
     for (const item of selected) {
       if (refresh) {
-        await apiRequest<SenderDomain>(ctx, { method: "POST", path: `/v1/sender-domains/${item.id}/verify`, idempotent: true });
-        domains.push(await apiRequest<SenderDomain>(ctx, { method: "POST", path: `/v1/sender-domains/${item.id}/check-dns`, idempotent: true }));
+        await apiRequest<SenderDomain>(ctx, { method: "POST", path: `/v1/sender-domains/${encodeURIComponent(item.id)}/verify`, idempotent: true });
+        domains.push(await apiRequest<SenderDomain>(ctx, { method: "POST", path: `/v1/sender-domains/${encodeURIComponent(item.id)}/check-dns`, idempotent: true }));
       } else {
-        domains.push(await apiRequest<SenderDomain>(ctx, { method: "GET", path: `/v1/sender-domains/${item.id}` }));
+        domains.push(await apiRequest<SenderDomain>(ctx, { method: "GET", path: `/v1/sender-domains/${encodeURIComponent(item.id)}` }));
       }
     }
 

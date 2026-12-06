@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { constructWebhookEvent, DEFAULT_WEBHOOK_TOLERANCE_SECONDS, PingaWebhookVerificationError } from "@pinga/sdk";
 import { booleanFlag, integerFlag, listFlag, stringFlag, type Command } from "../command.js";
 import { CliError, ReportedFailure, UsageError } from "../errors.js";
-import { readAll } from "../prompt.js";
+import { readAllBytes } from "../prompt.js";
 
 export const webhooksVerify: Command = {
   name: ["webhooks", "verify"],
@@ -42,13 +42,13 @@ Sai com código 0 se a assinatura confere e 1 se não confere.`,
   async run(ctx, values) {
     const signature = stringFlag(values, "signature", true);
     const secrets = await readSecrets(values, ctx.io.env["PINGA_WEBHOOK_SECRET"]);
-    for (const secret of secrets) ctx.rememberSecret(secret);
+    for (const secret of secrets) ctx.rememberSecret(secret, { anyLength: true });
 
     const inline = stringFlag(values, "payload");
     const file = stringFlag(values, "payload-file");
     if ((inline === undefined) === (file === undefined)) throw new UsageError("Informe --payload ou --payload-file (um dos dois).");
     // O corpo vai como bytes, sem nenhuma conversão: um \n a mais ou a menos muda o HMAC.
-    const payload = inline !== undefined ? inline : file === "-" ? await readAll(ctx.io.stdin) : await readBytes(file as string);
+    const payload = inline !== undefined ? inline : file === "-" ? await readAllBytes(ctx.io.stdin) : await readBytes(file as string);
 
     if (booleanFlag(values, "ignore-timestamp") && values["tolerance"] !== undefined) {
       throw new UsageError("Use --tolerance ou --ignore-timestamp, não os dois.");
@@ -59,6 +59,9 @@ Sai com código 0 se a assinatura confere e 1 se não confere.`,
 
     try {
       const event = await constructWebhookEvent({ payload, signature, secret: secrets, toleranceSeconds });
+      if (typeof event !== "object" || event === null || Array.isArray(event) || typeof event.type !== "string") {
+        throw new CliError("A assinatura confere, mas o corpo não é um evento de webhook (esperava um objeto JSON com \"type\").");
+      }
       if (ctx.json) {
         ctx.outJson({ valid: true, event });
         return;

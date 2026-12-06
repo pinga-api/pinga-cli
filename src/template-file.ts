@@ -72,9 +72,21 @@ export function diff(local: TemplateFile, remote: TemplateFile): TemplateDiff {
       ? (["document", "variables"] as const)
       : (["subject", "mjml", "text_body", "variables"] as const);
   const content = contentFields.filter(
-    (field) => !sameValue(local.version_data[field], remote.version_data[field]),
+    (field) =>
+      !sameValue(contentDefault(field, local.version_data[field]), contentDefault(field, remote.version_data[field])),
   );
   return { metadata: [...metadata], content: [...content] };
+}
+
+/**
+ * Aplica na comparação os mesmos defaults que o envio usa (`updateParams`): `variables` ausente
+ * vira `[]` e `text_body` vazio vira `null`. Sem isso, um arquivo sem `variables` nunca converge
+ * com o remoto (que guarda `[]`) e cada push cria uma versão nova.
+ */
+function contentDefault(field: string, value: unknown): unknown {
+  if (field === "variables") return value ?? [];
+  if (field === "text_body") return value === "" ? null : value;
+  return value;
 }
 
 /** Corpo do `PUT /v1/templates/{id}` com só o que mudou. */
@@ -89,7 +101,7 @@ export function updateParams(local: TemplateFile, remote: TemplateFile, changes:
     } else {
       params.subject = local.version_data.subject;
       params.body = local.version_data.mjml;
-      params.text_body = local.version_data.text_body ?? null;
+      params.text_body = local.version_data.text_body || null;
     }
   }
   return params;
