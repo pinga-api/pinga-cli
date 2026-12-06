@@ -55,11 +55,17 @@ Opções:
       }
     }
 
+    // Valida todos os slugs antes da primeira escrita: um slug inválido no meio não deixa o
+    // diretório com metade dos templates gravada.
+    const invalid = targets.filter((target) => !SAFE_SLUG.test(target.slug)).map((target) => target.slug);
+    if (invalid.length > 0) {
+      throw new CliError(
+        `Slug ${invalid.map((slug) => `"${slug}"`).join(", ")} não serve como nome de diretório; nada foi gravado. Baixe com outro nome à mão.`,
+      );
+    }
+
     const results: Array<{ slug: string; version: number | null; path: string; status: "written" | "unchanged" }> = [];
     for (const target of targets) {
-      if (!SAFE_SLUG.test(target.slug)) {
-        throw new CliError(`Slug "${target.slug}" não serve como nome de diretório; baixe com outro nome à mão.`);
-      }
       const file = toFile(await pinga.templates.export(target.id));
       const filePath = path.join(dir, target.slug, TEMPLATE_FILE);
       const text = serialize(file);

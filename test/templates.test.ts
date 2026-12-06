@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -60,9 +60,66 @@ describe("pinga templates pull", () => {
       "/v1/templates/t1/export",
     ]);
   });
+
+  it("recusa slug com path traversal vindo do servidor e não escreve fora de --dir", async () => {
+    const root = await workdir();
+    const dir = path.join(root, "templates");
+    const evil = rawEnvelope({ slug: "../fora" });
+    const result = await run(["templates", "pull", "--dir", dir], {
+      env,
+      responses: [{ body: { data: [{ id: "t1", slug: "../fora" }], has_more: false } }, { body: evil }],
+    });
+    expect(result.code).not.toBe(0);
+    expect(result.stderr).toContain("../fora");
+    expect(result.requests.map((request) => request.url.pathname)).toEqual(["/v1/templates"]);
+    await expect(readdir(root)).resolves.toEqual([]);
+  });
+
+  it("slug inválido no meio não deixa arquivo parcial: nada é gravado", async () => {
+    const dir = path.join(await workdir(), "templates");
+    const result = await run(["templates", "pull", "--dir", dir], {
+      env,
+      responses: [
+        { body: { data: [{ id: "t1", slug: "pedido-confirmado" }, { id: "t2", slug: "a/b" }], has_more: false } },
+        { body: rawEnvelope() },
+      ],
+    });
+    expect(result.code).not.toBe(0);
+    expect(result.stderr).toContain("nada foi gravado");
+    expect(result.requests.map((request) => request.url.pathname)).toEqual(["/v1/templates"]);
+    await expect(readdir(dir)).rejects.toThrow();
+  });
 });
 
 describe("pinga templates push", () => {
+  it("arquivo sem variables e com text_body vazio converge: o segundo push não cria versão", async () => {
+    const dir = await workdir();
+    const local = rawEnvelope({ subject: "Novo" });
+    const vd = local.version_data as Record<string, unknown>;
+    delete vd["variables"];
+    vd["text_body"] = "";
+    await writeTemplate(dir, local);
+
+    const first = await run(["templates", "push", dir], {
+      env,
+      responses: [template("t1", "pedido-confirmado"), { body: rawEnvelope() }, template("t1", "pedido-confirmado"), template("t1", "pedido-confirmado", 2)],
+    });
+    expect(first.code).toBe(0);
+    const sent = first.requests[2]?.body as Record<string, unknown>;
+    expect(sent).toMatchObject({ variables: [], text_body: null });
+
+    // O remoto guarda o que o primeiro push mandou: variables [] e text_body null.
+    const stored = rawEnvelope({ subject: "Novo", version: 2 });
+    stored.version_data.variables = [];
+    stored.version_data.text_body = null;
+    const second = await run(["templates", "push", dir], {
+      env,
+      responses: [template("t1", "pedido-confirmado", 2), { body: stored }],
+    });
+    expect(second.code).toBe(0);
+    expect(second.requests.map((request) => request.method)).toEqual(["GET", "GET"]);
+    expect(second.stdout).toContain("= pedido-confirmado sem mudanças (v2)");
+  });
   it("arquivo igual à versão ativa: não escreve nada", async () => {
     const dir = await workdir();
     await writeTemplate(dir, rawEnvelope());
