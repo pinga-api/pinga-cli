@@ -1,3 +1,4 @@
+import { escapeSlug } from "./format.js";
 import { parseArgs } from "node:util";
 import type { Command, OptionsConfig, Values } from "./command.js";
 import { login, logout } from "./commands/auth.js";
@@ -77,7 +78,7 @@ export async function main(argv: readonly string[], io: Io): Promise<number> {
         io.stdout.write(`${groupHelp(group)}\n`);
         return rest.includes("--help") || rest.includes("-h") ? ExitCode.Ok : ExitCode.Usage;
       }
-      throw new UsageError(`Comando desconhecido: ${words.join(" ")}. Rode \`pinga --help\`.`);
+      throw new UsageError(`Comando desconhecido: ${escapeSlug(words.join(" "))}. Rode \`pinga --help\`.`);
     }
 
     const parsed = parseFlags({ ...GLOBAL_OPTIONS, ...command.options }, rest);
@@ -159,7 +160,7 @@ function parseFlags(options: OptionsConfig, args: string[]): { values: Values; p
     // Mensagens do parseArgs vêm em inglês; reescreve as comuns.
     const message = error instanceof Error ? error.message : String(error);
     const unknown = /Unknown option '([^']+)'/.exec(message);
-    if (unknown) throw new UsageError(`Opção desconhecida: ${unknown[1]}. Rode com --help.`);
+    if (unknown) throw new UsageError(`Opção desconhecida: ${escapeSlug(unknown[1] ?? "")}. Rode com --help.`);
     const missing = /Option '([^']+?)(?: <value>)?' argument missing/.exec(message);
     if (missing) throw new UsageError(`${missing[1]?.replace(/^-\w, /, "")} precisa de um valor.`);
     throw new UsageError(message);

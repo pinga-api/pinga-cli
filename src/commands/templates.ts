@@ -247,7 +247,7 @@ async function findTemplateFiles(roots: string[]): Promise<string[]> {
   const found: string[] = [];
   for (const root of roots) {
     const info = await stat(root).catch(() => undefined);
-    if (!info) throw new CliError(`${root} não existe.`);
+    if (!info) throw new CliError(`${escapeSlug(root)} não existe.`);
     if (info.isFile()) {
       found.push(root);
       continue;
@@ -286,7 +286,7 @@ function report(ctx: Context, results: PushResult[], dryRun: boolean): void {
     const fields = result.changes ? [...result.changes.metadata, ...result.changes.content] : [];
     const detail = fields.length > 0 && result.action !== "unchanged" ? `: ${fields.join(", ")}` : "";
     ctx.out(`${label.symbol} ${escapeSlug(result.slug)} ${dryRun ? label.planned : label.done}${version}${detail}`);
-    for (const warning of result.warnings) ctx.err(`  aviso: ${warning}`);
+    for (const warning of result.warnings) ctx.err(`  aviso: ${escapeSlug(warning)}`);
   }
   const failed = results.filter((result) => result.action === "failed").length;
   if (failed > 0) ctx.err(`${failed} de ${results.length} template(s) falharam.`);

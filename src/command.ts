@@ -1,3 +1,4 @@
+import { quoteSlug } from "./format.js";
 import type { ParseArgsConfig } from "node:util";
 import type { Context } from "./context.js";
 import { UsageError } from "./errors.js";
@@ -51,7 +52,7 @@ export function integerFlag(values: Values, name: string, range: { min: number; 
 export function parsePair(raw: string, flag: string, separator: RegExp = /=/): [string, string] {
   const match = separator.exec(raw);
   if (!match || match.index === 0) {
-    throw new UsageError(`--${flag} espera chave=valor, recebeu "${raw}".`);
+    throw new UsageError(`--${flag} espera chave=valor, recebeu ${quoteSlug(raw)}.`);
   }
   return [raw.slice(0, match.index).trim(), raw.slice(match.index + match[0].length)];
 }
