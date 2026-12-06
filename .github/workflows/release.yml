@@ -1,40 +1,280 @@
-# Publica no npm quando um release é publicado no GitHub (tag `v<versão>`).
+# Release: dispara pelo push de uma tag `v<maior>.<menor>.<patch>` cujo commit já está na main.
 #
-# Trusted Publishing (OIDC): sem token. O npm confia neste repositório + este arquivo de workflow,
-# configurados no pacote pinga-cli, com o environment `npm`. Renomear este arquivo ou trocar o
-# environment quebra a publicação até o npm ser reconfigurado. A proveniência sai automática na
-# publicação por OIDC.
-name: publish
+# 1. check      tag == package.json, commit da tag contido em origin/main, typecheck e testes
+# 2. binaries   `bun build --compile` por alvo; macOS compila e assina (ad hoc) num runner macOS
+# 3. smoke      cada binário roda no sistema nativo dele
+# 4. npm-pack   build e `npm pack` SEM id-token (os scripts do build nunca veem o OIDC)
+# 5. npm        publica só o tarball, com --ignore-scripts, por Trusted Publishing (OIDC)
+# 6. assets     cria o release (se não existir) e anexa os pacotes e o SHA256SUMS
+# 7. homebrew   confere o SHA256SUMS (sha256sum -c), regrava Formula/pinga.rb no tap e instala por brew
+#
+# Endurecimento de supply chain (review do PR #4): todas as Actions pinadas por SHA completo,
+# checkout sem credenciais persistidas, valores de contexto passados por env (nunca interpolados em
+# run:) e o token do tap só em header passado por GIT_CONFIG_* no ambiente (nunca no argv nem no .git/config).
+#
+# Trusted Publishing: o npm confia neste repositório + este arquivo (release.yml) + o environment
+# `npm`. Renomear o arquivo ou trocar o environment quebra a publicação até o npm ser reconfigurado.
+name: release
 
 on:
-  release:
-    types: [published]
+  push:
+    tags: ["v*.*.*"]
 
-permissions:
-  contents: read
-  id-token: write
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  publish:
+  check:
     runs-on: ubuntu-latest
-    # Tem de bater com o "Environment name" do publicador confiável no npm.
-    environment: npm
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v5
-      - uses: oven-sh/setup-bun@v2
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Commit da tag está na main
+        run: |
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor "${GITHUB_SHA}" origin/main; then
+            echo "A tag ${GITHUB_REF_NAME} (${GITHUB_SHA}) não aponta para um commit da main." >&2
+            exit 1
+          fi
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 24
-          registry-url: https://registry.npmjs.org
       - run: bun install --frozen-lockfile
       - run: bun run typecheck
       - run: bun run test
-      - run: bun run build
       - name: Tag e package.json concordam
+        id: version
         run: |
           version="$(node -p "require('./package.json').version")"
           if [ "v${version}" != "${GITHUB_REF_NAME}" ]; then
             echo "Tag ${GITHUB_REF_NAME} não corresponde ao package.json (${version})" >&2
             exit 1
           fi
-      - run: npm publish --provenance --access public
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+
+  binaries:
+    needs: check
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-latest
+            targets: linux-x64 linux-arm64 windows-x64
+          - os: macos-latest
+            targets: darwin-arm64 darwin-x64
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - run: bun install --frozen-lockfile
+      - env:
+          VERSION: ${{ needs.check.outputs.version }}
+          TARGETS: ${{ matrix.targets }}
+        # TARGETS sem aspas de propósito: é a lista de alvos separada por espaço.
+        run: scripts/package-binaries.sh "${VERSION}" out ${TARGETS}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: binaries-${{ matrix.os }}
+          path: out/*
+          if-no-files-found: error
+
+  smoke:
+    needs: [check, binaries]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: linux-x64
+          - os: ubuntu-24.04-arm
+            target: linux-arm64
+          - os: macos-latest
+            target: darwin-arm64
+          - os: windows-latest
+            target: windows-x64
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: binaries-*
+          merge-multiple: true
+          path: out
+      - name: Binário roda no sistema nativo
+        shell: bash
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+          TARGET: ${{ matrix.target }}
+        run: scripts/smoke-binary.sh "out/pinga-v${VERSION}-${TARGET}" "${VERSION}"
+
+  # Build e empacotamento sem id-token: os scripts de install/build rodam aqui, longe do OIDC.
+  npm-pack:
+    needs: [check, smoke]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 24
+      - run: bun install --frozen-lockfile
+      - run: bun run build
+      - name: npm pack
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          mkdir -p pkg
+          npm pack --ignore-scripts --pack-destination pkg
+          test -f "pkg/pinga-cli-${VERSION}.tgz"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: npm-tarball
+          path: pkg/*.tgz
+          if-no-files-found: error
+
+  # Único job com id-token: não faz checkout, não instala nem builda; publica o tarball pronto.
+  npm:
+    needs: [check, npm-pack]
+    runs-on: ubuntu-latest
+    # Tem de bater com o "Environment name" do publicador confiável no npm.
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: npm-tarball
+          path: pkg
+      - env:
+          VERSION: ${{ needs.check.outputs.version }}
+        run: npm publish "pkg/pinga-cli-${VERSION}.tgz" --provenance --access public --ignore-scripts
+
+  assets:
+    needs: [check, smoke]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: binaries-*
+          merge-multiple: true
+          path: out
+      - name: Cria o release (se preciso), SHA256SUMS e upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd out
+          sha256sum pinga-v* > SHA256SUMS
+          sha256sum -c SHA256SUMS
+          cat SHA256SUMS
+          if ! gh release view "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
+            gh release create "${GITHUB_REF_NAME}" --verify-tag --generate-notes --repo "${GITHUB_REPOSITORY}"
+          fi
+          gh release upload "${GITHUB_REF_NAME}" pinga-v* SHA256SUMS --clobber --repo "${GITHUB_REPOSITORY}"
+
+  homebrew:
+    needs: [check, assets]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      pushed: ${{ steps.push.outputs.pushed }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - name: Confere os pacotes publicados e gera a fórmula
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          mkdir dl
+          gh release download "${GITHUB_REF_NAME}" --pattern SHA256SUMS --pattern 'pinga-v*' --dir dl --repo "${GITHUB_REPOSITORY}"
+          (cd dl && sha256sum -c SHA256SUMS)
+          bun scripts/homebrew-formula.ts "${VERSION}" dl/SHA256SUMS > pinga.rb
+          cat pinga.rb
+      # Token fine-grained com "Contents: read and write" só no repositório pinga-api/homebrew-tap.
+      # (A organização desativa chaves de deploy, por isso não é uma.) O token vai num header só das
+      # invocações de clone e push, via ambiente: não fica no argv, na URL do remote nem no .git/config.
+      - name: Publica no tap
+        id: push
+        env:
+          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          if [ -z "${TAP_TOKEN}" ]; then
+            echo "::warning::HOMEBREW_TAP_TOKEN não configurado; a fórmula não foi publicada."
+            { echo '### Fórmula não publicada (sem HOMEBREW_TAP_TOKEN)'; echo '```ruby'; cat pinga.rb; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            echo "pushed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          auth="$(printf 'x-access-token:%s' "${TAP_TOKEN}" | base64 -w0)"
+          echo "::add-mask::${auth}"
+          # Header via GIT_CONFIG_* no ambiente só destas invocações: fora do argv (ps) e do .git/config.
+          git_auth() {
+            GIT_CONFIG_COUNT=1 \
+            GIT_CONFIG_KEY_0="http.https://github.com/.extraheader" \
+            GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${auth}" \
+            git "$@"
+          }
+          git_auth clone https://github.com/pinga-api/homebrew-tap.git tap
+          mkdir -p tap/Formula
+          cp pinga.rb tap/Formula/pinga.rb
+          cd tap
+          git config user.name "pinga-cli release"
+          git config user.email "dev@pinga.api.br"
+          git add Formula/pinga.rb
+          if git diff --cached --quiet; then
+            echo "Fórmula já está em dia."
+          else
+            git commit -m "pinga ${VERSION}"
+            git_auth push origin HEAD
+          fi
+          echo "pushed=true" >> "$GITHUB_OUTPUT"
+
+  homebrew-install:
+    needs: [check, homebrew]
+    if: needs.homebrew.outputs.pushed == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    permissions: {}
+    steps:
+      - uses: Homebrew/actions/setup-homebrew@b5774e604ae5b43db5b6eb59a831cb604f1ce660 # main em 2026-12-04
+      - name: brew install pinga-api/tap/pinga
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          brew install pinga-api/tap/pinga
+          pinga --version | grep -F "pinga ${VERSION}"
+          brew test pinga

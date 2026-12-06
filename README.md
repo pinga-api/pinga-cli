@@ -7,15 +7,36 @@ sobre o [`@pinga/sdk`](https://github.com/pinga-api/pinga-node).
 
 ## Instalação
 
+**Homebrew** (macOS e Linux):
+
 ```bash
-npm install -g pinga-cli
-# ou
-bun add -g pinga-cli
+brew install pinga-api/tap/pinga
 ```
 
-Exige Node 20 ou mais novo. Para rodar uma vez, sem instalar: `npx pinga-cli --help`.
+**npm** (Node 20 ou mais novo):
 
-Binários compilados e tap do Homebrew entram numa versão seguinte.
+```bash
+npm install -g pinga-cli
+# ou, sem instalar:
+npx pinga-cli --help
+```
+
+**Binário** (sem Node): baixe o pacote do seu sistema na
+[página de releases](https://github.com/pinga-api/pinga-cli/releases/latest) — `linux-x64`,
+`linux-arm64`, `darwin-arm64` (Apple Silicon), `darwin-x64` (Intel) ou `windows-x64` — e confira o
+`SHA256SUMS`:
+
+```bash
+version=0.2.0 target=linux-x64
+curl -fsSLO "https://github.com/pinga-api/pinga-cli/releases/download/v${version}/pinga-v${version}-${target}.tar.gz"
+curl -fsSLO "https://github.com/pinga-api/pinga-cli/releases/download/v${version}/SHA256SUMS"
+sha256sum --check --ignore-missing SHA256SUMS   # no macOS: shasum -a 256 --check --ignore-missing SHA256SUMS
+tar -xzf "pinga-v${version}-${target}.tar.gz"
+sudo install pinga /usr/local/bin/pinga
+pinga --version
+```
+
+No Windows, o pacote é um `.zip` com `pinga.exe`; extraia para uma pasta que esteja no `PATH`.
 
 ## Login
 
@@ -188,7 +209,23 @@ bun run dev -- --help
 
 # Smoke: o binário construído contra a stack de E2E local do monorepo
 bun run build && PINGA_SMOKE_BASE_URL=http://localhost:8080 PINGA_SMOKE_PROVISION=1 bun run smoke
+
+# O mesmo smoke contra o binário compilado
+bun run build:bin && PINGA_SMOKE_BIN=bin/pinga PINGA_SMOKE_BASE_URL=http://localhost:8080 PINGA_SMOKE_PROVISION=1 bun run smoke
 ```
+
+### Release
+
+Fazer push de uma tag `v<maior>.<menor>.<patch>` que aponte para um commit da `main` (com o
+`package.json` na mesma versão) dispara o `release.yml`, que cria o release no GitHub: testes, binários compilados com `bun build --compile` (os de macOS compilados e
+assinados ad hoc num runner macOS), cada binário rodado no sistema nativo, npm por Trusted
+Publishing, pacotes e `SHA256SUMS` anexados ao release e a fórmula regravada em
+[`pinga-api/homebrew-tap`](https://github.com/pinga-api/homebrew-tap), seguida de um
+`brew install` de verdade. O npm só publica se todos os binários passarem.
+
+A publicação no tap usa o secret `HOMEBREW_TAP_TOKEN`: um token fine-grained com
+**Contents: read and write** só no repositório `pinga-api/homebrew-tap`. Sem ele, o release segue e
+a fórmula fica no resumo do job.
 
 Argumentos são lidos com `parseArgs` de `node:util`, sem framework de CLI. A única dependência de
 runtime é o `@pinga/sdk`.
