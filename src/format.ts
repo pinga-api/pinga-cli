@@ -16,3 +16,8 @@ export function table(headers: string[], rawRows: string[][]): string {
 function clean(value: string): string {
   return value.replace(/[\r\n\t]+/g, " ");
 }
+
+/** Slug entre aspas para mensagens de erro; escapa controles (inclusive DEL), que `JSON.stringify` deixa passar. */
+export function quoteSlug(slug: string): string {
+  return JSON.stringify(slug).replace(/[\u007f-\u009f]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+}

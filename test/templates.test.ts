@@ -86,6 +86,17 @@ describe("pinga templates pull", () => {
     expect(result.stderr).toContain("\\u001b");
   });
 
+  it("slug com DEL (U+007F) sai escapado e slug comum não muda", async () => {
+    const dir = path.join(await workdir(), "templates");
+    const result = await run(["templates", "pull", "--dir", dir], {
+      env,
+      responses: [{ body: { data: [{ id: "t1", slug: "ab\u007fcd" }, { id: "t2", slug: "boas vindas" }], has_more: false } }],
+    });
+    expect(result.code).not.toBe(0);
+    expect(result.stderr).not.toContain("\u007f");
+    expect(result.stderr).toContain('"ab\\u007fcd", "boas vindas"');
+  });
+
   it("slug inválido no meio não deixa arquivo parcial: nada é gravado", async () => {
     const dir = path.join(await workdir(), "templates");
     const result = await run(["templates", "pull", "--dir", dir], {
@@ -265,6 +276,18 @@ describe("pinga templates push", () => {
     });
     expect(result.code).toBe(1);
     expect(result.stderr).toContain("O tipo é fixo na criação");
+  });
+
+  it("slug duplicado com caractere de controle sai escapado", async () => {
+    const dir = await workdir();
+    for (const sub of ["a", "b"]) {
+      await mkdir(path.join(dir, sub), { recursive: true });
+      await writeFile(path.join(dir, sub, "template.json"), serialize(toFile(rawEnvelope({ slug: "x\u007fy" }))));
+    }
+    const result = await run(["templates", "push", dir], { env });
+    expect(result.code).toBe(1);
+    expect(result.stderr).not.toContain("\u007f");
+    expect(result.stderr).toContain('"x\\u007fy" aparece em');
   });
 
   it("diretório sem template.json", async () => {
