@@ -14,7 +14,7 @@ export function table(headers: string[], rawRows: string[][]): string {
 
 /** Quebras de linha e tabs numa célula desalinhariam a tabela. */
 function clean(value: string): string {
-  return value.replace(/[\r\n\t]+/g, " ");
+  return escapeSlug(value.replace(/[\r\n\t]+/g, " "));
 }
 
 /** Controles C0/C1, DEL, zero-width, separadores de linha e bidi que mexeriam no terminal. */

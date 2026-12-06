@@ -77,9 +77,9 @@ Comum:
       ctx.outJson(response);
       return;
     }
-    ctx.out(`Envio aceito: ${response.delivery_id} (${response.status})`);
-    if (response.blocked_reason) ctx.out(`Bloqueado: ${response.blocked_reason}`);
-    ctx.err(`Acompanhe com: pinga deliveries get ${response.delivery_id}`);
+    ctx.out(`Envio aceito: ${escapeSlug(response.delivery_id)} (${escapeSlug(response.status)})`);
+    if (response.blocked_reason) ctx.out(`Bloqueado: ${escapeSlug(response.blocked_reason)}`);
+    ctx.err(`Acompanhe com: pinga deliveries get ${escapeSlug(response.delivery_id)}`);
   },
 };
 

@@ -67,8 +67,8 @@ Sai com código 0 se a assinatura confere e 1 se não confere.`,
         ctx.outJson({ valid: true, event });
         return;
       }
-      ctx.out(`Assinatura válida: evento ${event.type} (${event.id}), criado em ${event.created_at}.`);
-      if (event.data?.delivery?.id) ctx.out(`Entrega: ${event.data.delivery.id} (${event.data.delivery.status})`);
+      ctx.out(`Assinatura válida: evento ${escapeSlug(event.type)} (${escapeSlug(String(event.id))}), criado em ${escapeSlug(String(event.created_at))}.`);
+      if (event.data?.delivery?.id) ctx.out(`Entrega: ${escapeSlug(String(event.data.delivery.id))} (${escapeSlug(String(event.data.delivery.status))})`);
     } catch (error) {
       if (!(error instanceof PingaWebhookVerificationError)) {
         throw error instanceof SyntaxError ? new CliError("A assinatura confere, mas o corpo não é JSON válido.") : error;

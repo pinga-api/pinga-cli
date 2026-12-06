@@ -77,7 +77,7 @@ Paginação:
         items.map((item) => [item.id, item.status, item.recipient.email, item.subject, item.created_at]),
       ),
     );
-    if (nextCursor) ctx.err(`Há mais entregas. Próxima página: --cursor ${nextCursor}`);
+    if (nextCursor) ctx.err(`Há mais entregas. Próxima página: --cursor ${escapeSlug(nextCursor)}`);
   },
 };
 
@@ -135,14 +135,14 @@ function describeDelivery(delivery: Delivery): string {
 
   const lines = fields
     .filter((field): field is [string, string] => typeof field[1] === "string" && field[1].length > 0)
-    .map(([label, value]) => `${`${label}:`.padEnd(21)}${value}`);
+    .map(([label, value]) => `${`${label}:`.padEnd(21)}${label === "Template" || label === "Tipo de notificação" ? value : escapeSlug(value)}`);
 
   lines.push("", "Eventos:");
   if (delivery.events.length === 0) {
     lines.push("  (nenhum ainda)");
   } else {
     const events = [...delivery.events].sort((a, b) => a.occurred_at.localeCompare(b.occurred_at));
-    for (const event of events) lines.push(`  ${event.occurred_at}  ${event.type}`);
+    for (const event of events) lines.push(`  ${escapeSlug(event.occurred_at)}  ${escapeSlug(event.type)}`);
   }
   return lines.join("\n");
 }
