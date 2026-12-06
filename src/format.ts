@@ -25,6 +25,14 @@ export function escapeSlug(slug: string): string {
   return slug.replace(UNSAFE, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
 }
 
+/**
+ * JSON para `--json`: `JSON.stringify` já escapa C0, mas deixa passar DEL, C1, bidi e U+2028/2029.
+ * Fora das strings só há C0 da indentação (`\n`), que fica como está; o resto vira `\uXXXX`, JSON válido.
+ */
+export function stringifyJson(value: unknown): string {
+  return JSON.stringify(value, null, 2).replace(UNSAFE, (c) => (c.charCodeAt(0) < 0x20 ? c : escapeSlug(c)));
+}
+
 /** Slug entre aspas para mensagens de erro; escapa o que `JSON.stringify` deixa passar (DEL, C1, bidi...). */
 export function quoteSlug(slug: string): string {
   return escapeSlug(JSON.stringify(slug));

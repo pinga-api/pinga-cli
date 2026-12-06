@@ -1,6 +1,7 @@
 import { DEFAULT_BASE_URL, Pinga } from "@pinga/sdk";
 import { assertProfileName, configPath, DEFAULT_PROFILE, readConfig, type ConfigFile } from "./config.js";
 import { CliError, redact } from "./errors.js";
+import { stringifyJson } from "./format.js";
 import type { Io } from "./io.js";
 import { VERSION } from "./version.js";
 
@@ -109,11 +110,11 @@ export class Context {
 
   /** Resultado em `--json`: um documento JSON no stdout. */
   outJson(value: unknown): void {
-    this.out(JSON.stringify(value, null, 2));
+    this.out(stringifyJson(value));
   }
 
   errJson(value: unknown): void {
-    this.err(JSON.stringify(value, null, 2));
+    this.err(stringifyJson(value));
   }
 
   redact(text: string): string {

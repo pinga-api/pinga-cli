@@ -76,7 +76,7 @@ Sai com código 0 se a assinatura confere e 1 se não confere.`,
       if (ctx.json) {
         ctx.outJson({ valid: false, reason: error.reason, message: error.message });
       } else {
-        ctx.err(`Assinatura inválida: ${error.message} (${error.reason}).`);
+        ctx.err(`Assinatura inválida: ${escapeSlug(error.message)} (${escapeSlug(String(error.reason))}).`);
         if (error.reason === "timestamp_out_of_tolerance") {
           ctx.err("Para um corpo capturado há mais tempo, use --ignore-timestamp.");
         }

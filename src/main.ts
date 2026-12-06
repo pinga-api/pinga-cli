@@ -1,4 +1,4 @@
-import { escapeSlug } from "./format.js";
+import { escapeSlug, stringifyJson } from "./format.js";
 import { parseArgs } from "node:util";
 import type { Command, OptionsConfig, Values } from "./command.js";
 import { login, logout } from "./commands/auth.js";
@@ -104,7 +104,7 @@ export async function main(argv: readonly string[], io: Io): Promise<number> {
     if (rendered.reported) return rendered.exitCode;
     const scrub = (text: string) => (ctx ? ctx.redact(text) : redact(text, [io.env["PINGA_API_KEY"] ?? ""]));
     if (wantsJson) {
-      io.stderr.write(`${scrub(JSON.stringify(rendered.json, null, 2))}\n`);
+      io.stderr.write(`${scrub(stringifyJson(rendered.json))}\n`);
     } else {
       io.stderr.write(`${scrub(rendered.lines.join("\n"))}\n`);
     }
