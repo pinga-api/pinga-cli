@@ -28,9 +28,11 @@ export function escapeSlug(slug: string): string {
 /**
  * JSON para `--json`: `JSON.stringify` já escapa C0, mas deixa passar DEL, C1, bidi e U+2028/2029.
  * Fora das strings só há C0 da indentação (`\n`), que fica como está; o resto vira `\uXXXX`, JSON válido.
+ * Valor não serializável (undefined, função, símbolo) vira `null`, não exceção.
  */
 export function stringifyJson(value: unknown): string {
-  return JSON.stringify(value, null, 2).replace(UNSAFE, (c) => (c.charCodeAt(0) < 0x20 ? c : escapeSlug(c)));
+  const json = JSON.stringify(value, null, 2) ?? "null";
+  return json.replace(UNSAFE, (c) => (c.charCodeAt(0) < 0x20 ? c : escapeSlug(c)));
 }
 
 /** Slug entre aspas para mensagens de erro; escapa o que `JSON.stringify` deixa passar (DEL, C1, bidi...). */
