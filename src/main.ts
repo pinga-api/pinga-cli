@@ -3,13 +3,22 @@ import type { Command, OptionsConfig, Values } from "./command.js";
 import { login, logout } from "./commands/auth.js";
 import { deliveriesGet, deliveriesList } from "./commands/deliveries.js";
 import { emailsSend } from "./commands/emails.js";
+import { templatesPull, templatesPush } from "./commands/templates.js";
 import { Context } from "./context.js";
 import { ExitCode, redact, UsageError } from "./errors.js";
 import type { Io } from "./io.js";
 import { renderError } from "./render-error.js";
 import { VERSION } from "./version.js";
 
-export const COMMANDS: readonly Command[] = [login, logout, emailsSend, deliveriesList, deliveriesGet];
+export const COMMANDS: readonly Command[] = [
+  login,
+  logout,
+  emailsSend,
+  deliveriesList,
+  deliveriesGet,
+  templatesPull,
+  templatesPush,
+];
 
 const GLOBAL_OPTIONS = {
   profile: { type: "string", short: "p" },
@@ -86,6 +95,7 @@ export async function main(argv: readonly string[], io: Io): Promise<number> {
     return ExitCode.Ok;
   } catch (error) {
     const rendered = renderError(error);
+    if (rendered.reported) return rendered.exitCode;
     const scrub = (text: string) => (ctx ? ctx.redact(text) : redact(text, [io.env["PINGA_API_KEY"] ?? ""]));
     if (wantsJson) {
       io.stderr.write(`${scrub(JSON.stringify(rendered.json, null, 2))}\n`);

@@ -13,7 +13,7 @@
 //   PINGA_SMOKE_BASE_URL=... PINGA_SMOKE_API_KEY=pg_test_... PINGA_SMOKE_FROM=no-reply@seu-dominio \
 //   PINGA_SMOKE_TO=sink@seu-dominio bun run smoke
 import { execFile } from "node:child_process";
-import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -154,6 +154,54 @@ describe.skipIf(!baseUrl)("smoke do binário contra a API", () => {
     expect(error.status).toBe(404);
     expect(error.title).toBeTruthy();
     expect(error.trace_id).toBeTruthy();
+  });
+
+  it("templates: push cria, pull seguido de push sem alteração não cria versão, edição publica", async () => {
+    const work = path.dirname(configDir);
+    const slug = `cli_smoke_${runId}`;
+    const source = path.join(work, "fonte", slug, "template.json");
+    await mkdir(path.dirname(source), { recursive: true });
+    await writeFile(
+      source,
+      JSON.stringify({
+        version: "pinga.template.v1",
+        template: { slug, name: `CLI smoke ${runId}`, from_address: tenant.from },
+        version_data: {
+          subject: "Olá {{ nome }}",
+          mjml: "<mjml><mj-body><mj-section><mj-column><mj-text>Oi {{ nome }}</mj-text></mj-column></mj-section></mj-body></mjml>",
+          variables: [{ name: "nome", type: "string", required: true }],
+        },
+      }),
+    );
+
+    const created = await pinga(["-p", "smoke", "templates", "push", path.join(work, "fonte"), "--json"]);
+    expect(created.code).toBe(0);
+    expect(JSON.parse(created.stdout).templates[0]).toMatchObject({ slug, action: "created", version: 1 });
+
+    const dir = path.join(work, "repo");
+    const pulled = await pinga(["-p", "smoke", "templates", "pull", slug, "--dir", dir, "--json"]);
+    expect(pulled.code).toBe(0);
+    expect(JSON.parse(pulled.stdout).templates[0]).toMatchObject({ slug, version: 1, status: "written" });
+
+    const again = await pinga(["-p", "smoke", "templates", "push", "--dir", dir, "--json"]);
+    expect(again.code).toBe(0);
+    expect(JSON.parse(again.stdout).templates[0]).toMatchObject({ slug, action: "unchanged", version: 1 });
+
+    const file = path.join(dir, slug, "template.json");
+    const envelope = JSON.parse(await readFile(file, "utf8"));
+    envelope.version_data.subject = "Olá de novo, {{ nome }}";
+    await writeFile(file, JSON.stringify(envelope, null, 2));
+
+    const dry = await pinga(["-p", "smoke", "templates", "push", "--dir", dir, "--dry-run", "--json"]);
+    expect(JSON.parse(dry.stdout).templates[0]).toMatchObject({ action: "published", version: 2 });
+
+    const published = await pinga(["-p", "smoke", "templates", "push", "--dir", dir, "--json"]);
+    expect(published.code).toBe(0);
+    expect(JSON.parse(published.stdout).templates[0]).toMatchObject({ slug, action: "published", version: 2 });
+
+    // Depois de publicar, o mesmo arquivo não gera outra versão.
+    const settled = await pinga(["-p", "smoke", "templates", "push", "--dir", dir, "--json"]);
+    expect(JSON.parse(settled.stdout).templates[0]).toMatchObject({ action: "unchanged", version: 2 });
   });
 
   it("login com chave revogada ou inexistente é recusado sem gravar", async () => {
