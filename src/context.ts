@@ -113,10 +113,6 @@ export class Context {
     this.out(stringifyJson(value));
   }
 
-  errJson(value: unknown): void {
-    this.err(stringifyJson(value));
-  }
-
   redact(text: string): string {
     return redact(text, this.#secrets, this.#shortSecrets);
   }

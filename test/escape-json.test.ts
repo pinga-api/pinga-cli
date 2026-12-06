@@ -37,3 +37,13 @@ describe("--json não deixa passar caractere perigoso", () => {
     expect(JSON.parse(result.stderr).error.detail).toBe(HOSTILE);
   });
 });
+
+describe("stringifyJson com valor não serializável", () => {
+  it.each([
+    ["undefined", undefined],
+    ["função", () => 1],
+    ["símbolo", Symbol("x")],
+  ])("%s não lança e devolve null", (_nome, value) => {
+    expect(stringifyJson(value)).toBe("null");
+  });
+});
