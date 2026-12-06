@@ -24,3 +24,16 @@ describe("escapeSlug / quoteSlug", () => {
     }
   });
 });
+
+describe("quoteSlug: intervalos bidi e BOM", () => {
+  it.each([
+    ["LRI U+2066", "⁦", "\\u2066"],
+    ["RLI U+2067", "⁧", "\\u2067"],
+    ["FSI U+2068", "⁨", "\\u2068"],
+    ["PDI U+2069", "⁩", "\\u2069"],
+    ["BOM U+FEFF", "﻿", "\\ufeff"],
+  ])("escapa %s", (_name, char, escaped) => {
+    expect(quoteSlug(`a${char}b`)).toBe(`"a${escaped}b"`);
+    expect(quoteSlug(`a${char}b`)).not.toContain(char);
+  });
+});
