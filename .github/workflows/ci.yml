@@ -23,9 +23,11 @@ jobs:
           - os: windows-latest
             node: 22
     steps:
-      - uses: actions/checkout@v5
-      - uses: oven-sh/setup-bun@v2
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: ${{ matrix.node }}
       - run: bun install --frozen-lockfile
@@ -53,11 +55,16 @@ jobs:
             targets: darwin-arm64
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v5
-      - uses: oven-sh/setup-bun@v2
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
       - run: bun install --frozen-lockfile
-      - run: scripts/package-binaries.sh "$(node -p "require('./package.json').version")" out ${{ matrix.targets }}
-      - uses: actions/upload-artifact@v4
+      - env:
+          TARGETS: ${{ matrix.targets }}
+        # TARGETS sem aspas de propósito: é a lista de alvos separada por espaço.
+        run: scripts/package-binaries.sh "$(node -p "require('./package.json').version")" out ${TARGETS}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: binaries-${{ matrix.os }}
           path: out/*
@@ -77,22 +84,28 @@ jobs:
             target: windows-x64
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: binaries-*
           merge-multiple: true
           path: out
       - shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
         run: |
           version="$(node -p "require('./package.json').version")"
-          scripts/smoke-binary.sh "out/pinga-v${version}-${{ matrix.target }}" "${version}"
+          scripts/smoke-binary.sh "out/pinga-v${version}-${TARGET}" "${version}"
 
   homebrew-formula:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-      - uses: oven-sh/setup-bun@v2
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
       - name: A fórmula gerada é Ruby válido
         run: |
           for t in darwin-arm64 darwin-x64 linux-arm64 linux-x64; do

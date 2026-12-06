@@ -216,8 +216,8 @@ bun run build:bin && PINGA_SMOKE_BIN=bin/pinga PINGA_SMOKE_BASE_URL=http://local
 
 ### Release
 
-Publicar um release `v<versão>` no GitHub (com o `package.json` na mesma versão) dispara o
-`release.yml`: testes, binários compilados com `bun build --compile` (os de macOS compilados e
+Fazer push de uma tag `v<maior>.<menor>.<patch>` que aponte para um commit da `main` (com o
+`package.json` na mesma versão) dispara o `release.yml`, que cria o release no GitHub: testes, binários compilados com `bun build --compile` (os de macOS compilados e
 assinados ad hoc num runner macOS), cada binário rodado no sistema nativo, npm por Trusted
 Publishing, pacotes e `SHA256SUMS` anexados ao release e a fórmula regravada em
 [`pinga-api/homebrew-tap`](https://github.com/pinga-api/homebrew-tap), seguida de um
