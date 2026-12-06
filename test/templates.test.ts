@@ -75,6 +75,16 @@ describe("pinga templates pull", () => {
     await expect(readdir(root)).resolves.toEqual([]);
   });
 
+  it("slug hostil (ESC, C1, bidi) vindo do servidor não sai cru no pull", async () => {
+    const dir = path.join(await workdir(), "templates");
+    const result = await run(["templates", "pull", "--dir", dir], {
+      env,
+      responses: [{ body: { data: [{ id: "t1", slug: "x\u001b[2Jy\u009bz\u202ew" }], has_more: false } }, { body: rawEnvelope({ slug: "x\u001b[2Jy\u009bz\u202ew" }) }],
+    });
+    for (const out of [result.stdout, result.stderr]) expect(out).not.toMatch(/[\u001b\u009b\u202e]/);
+    expect(result.stderr).toContain("\\u001b");
+  });
+
   it("slug com caractere de controle sai escapado na mensagem de erro", async () => {
     const dir = path.join(await workdir(), "templates");
     const result = await run(["templates", "pull", "--dir", dir], {
@@ -288,6 +298,26 @@ describe("pinga templates push", () => {
     expect(result.code).toBe(1);
     expect(result.stderr).not.toContain("\u007f");
     expect(result.stderr).toContain('"x\\u007fy" aparece em');
+  });
+
+  it("slug hostil (ESC, C1, bidi) não sai cru em push", async () => {
+    const dir = await workdir();
+    await writeTemplate(dir, rawEnvelope({ slug: "x" }));
+    const file = path.join(dir, "x", "template.json");
+    await writeFile(file, serialize(toFile(rawEnvelope({ slug: "x\u001b[2Jy\u009bz\u202ew" }))));
+    const result = await run(["templates", "push", dir, "--dry-run"], { env, responses: [problem(404)] });
+    for (const out of [result.stdout, result.stderr]) expect(out).not.toMatch(/[\u001b\u009b\u202e]/);
+    expect(result.stdout).toContain("x\\u001b[2Jy\\u009bz\\u202ew");
+  });
+
+  // ESC é inválido em nome de arquivo no Windows: só aqui o diretório hostil é criado de verdade.
+  it.skipIf(process.platform === "win32")("caminho hostil (ESC, bidi) não sai cru em push", async () => {
+    const dir = await workdir();
+    const sub = path.join(dir, "a\u001bb\u202e");
+    await mkdir(sub, { recursive: true });
+    await writeFile(path.join(sub, "template.json"), serialize(toFile(rawEnvelope({ slug: "x" }))));
+    const result = await run(["templates", "push", dir, "--dry-run"], { env, responses: [problem(404)] });
+    for (const out of [result.stdout, result.stderr]) expect(out).not.toMatch(/[\u001b\u009b\u202e]/);
   });
 
   it("diretório sem template.json", async () => {

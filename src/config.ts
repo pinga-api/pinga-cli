@@ -2,6 +2,7 @@ import { chmod, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises"
 import path from "node:path";
 import { CliError } from "./errors.js";
 import type { Io } from "./io.js";
+import { escapeSlug } from "./format.js";
 
 export const DEFAULT_PROFILE = "default";
 const PROFILE_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
@@ -51,18 +52,18 @@ export async function readConfig(file: string): Promise<ConfigFile> {
     text = await readFile(file, "utf8");
   } catch (error) {
     if (isNotFound(error)) return { profiles: {} };
-    throw new CliError(`Não consegui ler ${file}: ${describe(error)}`);
+    throw new CliError(`Não consegui ler ${escapeSlug(file)}: ${describe(error)}`);
   }
 
   let parsed: unknown;
   try {
     parsed = JSON.parse(text) as unknown;
   } catch {
-    throw new CliError(`${file} não é um JSON válido. Corrija o arquivo ou apague-o e rode \`pinga login\` de novo.`);
+    throw new CliError(`${escapeSlug(file)} não é um JSON válido. Corrija o arquivo ou apague-o e rode \`pinga login\` de novo.`);
   }
 
   if (!isRecord(parsed) || (parsed["profiles"] !== undefined && !isRecord(parsed["profiles"]))) {
-    throw new CliError(`${file} não tem o formato esperado ({ "profiles": { ... } }).`);
+    throw new CliError(`${escapeSlug(file)} não tem o formato esperado ({ "profiles": { ... } }).`);
   }
 
   const profiles: Record<string, Profile> = {};

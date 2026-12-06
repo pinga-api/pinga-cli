@@ -1,5 +1,6 @@
 import type { ImportTemplateParams, TemplateExport, UpdateTemplateParams } from "@pinga/sdk";
 import { CliError } from "./errors.js";
+import { escapeSlug } from "./format.js";
 
 export const ENVELOPE_VERSION = "pinga.template.v1";
 export const TEMPLATE_FILE = "template.json";
@@ -22,7 +23,9 @@ export function serialize(file: TemplateFile): string {
 }
 
 /** Lê e confere o mínimo do envelope; o resto quem valida é a API. */
-export function parseTemplateFile(text: string, source: string): TemplateFile {
+export function parseTemplateFile(text: string, rawSource: string): TemplateFile {
+  // O caminho vem do disco e pode ter ESC, bidi etc.: só sai escapado.
+  const source = escapeSlug(rawSource);
   let parsed: unknown;
   try {
     parsed = JSON.parse(text) as unknown;

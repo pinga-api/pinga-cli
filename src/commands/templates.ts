@@ -89,7 +89,7 @@ Opções:
     }
     for (const result of results) {
       const version = result.version != null ? ` v${result.version}` : "";
-      ctx.out(`${result.status === "written" ? "↓" : "="} ${escapeSlug(result.slug)}${version}  ${result.path}${result.status === "unchanged" ? " (sem mudanças)" : ""}`);
+      ctx.out(`${result.status === "written" ? "↓" : "="} ${escapeSlug(result.slug)}${version}  ${escapeSlug(result.path)}${result.status === "unchanged" ? " (sem mudanças)" : ""}`);
     }
   },
 };
@@ -137,7 +137,7 @@ Opções:
   async run(ctx, values, paths) {
     const roots = paths.length > 0 ? paths : [stringFlag(values, "dir") ?? DEFAULT_DIR];
     const files = await findTemplateFiles(roots);
-    if (files.length === 0) throw new CliError(`Nenhum ${TEMPLATE_FILE} encontrado em ${roots.join(", ")}.`);
+    if (files.length === 0) throw new CliError(`Nenhum ${TEMPLATE_FILE} encontrado em ${roots.map(escapeSlug).join(", ")}.`);
 
     const dryRun = booleanFlag(values, "dry-run");
     const message = stringFlag(values, "message") ?? "pinga templates push";
@@ -150,7 +150,7 @@ Opções:
     for (const file of files) {
       const local = parseTemplateFile(await readFile(file, "utf8"), file);
       const other = seen.get(local.template.slug);
-      if (other) throw new CliError(`Slug ${quoteSlug(local.template.slug)} aparece em ${other} e em ${file}.`);
+      if (other) throw new CliError(`Slug ${quoteSlug(local.template.slug)} aparece em ${escapeSlug(other)} e em ${escapeSlug(file)}.`);
       seen.set(local.template.slug, file);
       locals.push({ file, local });
     }
@@ -170,7 +170,7 @@ Opções:
           warnings: [],
           error: rendered.json.error,
         });
-        if (!ctx.json) ctx.err(`✗ ${escapeSlug(local.template.slug)} (${file})\n${rendered.lines.map((line) => `  ${line}`).join("\n")}`);
+        if (!ctx.json) ctx.err(`✗ ${escapeSlug(local.template.slug)} (${escapeSlug(file)})\n${rendered.lines.map((line) => `  ${line}`).join("\n")}`);
       }
     }
 

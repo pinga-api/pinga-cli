@@ -99,3 +99,21 @@ describe("parseTemplateFile", () => {
     expect(sameValue([1, 2], [2, 1])).toBe(false);
   });
 });
+
+describe("parseTemplateFile: origem hostil", () => {
+  it.each(["\u001b[31m", "\u202e", "\u009b"])("escapa %j no caminho em todas as mensagens", (raw) => {
+    const source = `dir/${raw}/template.json`;
+    const texts = ["{ quebrado", "[]", '{"version":"x"}', '{"version":"pinga.template.v1","template":{}}', '{"version":"pinga.template.v1","template":{"slug":"a"}}'];
+    for (const text of texts) {
+      let message = "";
+      try {
+        parseTemplateFile(text, source);
+      } catch (error) {
+        message = (error as Error).message;
+      }
+      expect(message).toContain("template.json");
+      expect(message).not.toContain(raw);
+      expect(message).toContain("\\u");
+    }
+  });
+});
