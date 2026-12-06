@@ -10,7 +10,7 @@
 #
 # Endurecimento de supply chain (review do PR #4): todas as Actions pinadas por SHA completo,
 # checkout sem credenciais persistidas, valores de contexto passados por env (nunca interpolados em
-# run:) e o token do tap só em header de uma invocação do git, fora do .git/config.
+# run:) e o token do tap só em header passado por GIT_CONFIG_* no ambiente (nunca no argv nem no .git/config).
 #
 # Trusted Publishing: o npm confia neste repositório + este arquivo (release.yml) + o environment
 # `npm`. Renomear o arquivo ou trocar o environment quebra a publicação até o npm ser reconfigurado.
@@ -223,7 +223,7 @@ jobs:
           cat pinga.rb
       # Token fine-grained com "Contents: read and write" só no repositório pinga-api/homebrew-tap.
       # (A organização desativa chaves de deploy, por isso não é uma.) O token vai num header só das
-      # invocações de clone e push: não fica na URL do remote nem no .git/config.
+      # invocações de clone e push, via ambiente: não fica no argv, na URL do remote nem no .git/config.
       - name: Publica no tap
         id: push
         env:
@@ -238,7 +238,13 @@ jobs:
           fi
           auth="$(printf 'x-access-token:%s' "${TAP_TOKEN}" | base64 -w0)"
           echo "::add-mask::${auth}"
-          git_auth() { git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${auth}" "$@"; }
+          # Header via GIT_CONFIG_* no ambiente só destas invocações: fora do argv (ps) e do .git/config.
+          git_auth() {
+            GIT_CONFIG_COUNT=1 \
+            GIT_CONFIG_KEY_0="http.https://github.com/.extraheader" \
+            GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${auth}" \
+            git "$@"
+          }
           git_auth clone https://github.com/pinga-api/homebrew-tap.git tap
           mkdir -p tap/Formula
           cp pinga.rb tap/Formula/pinga.rb
