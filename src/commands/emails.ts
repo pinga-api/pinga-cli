@@ -1,3 +1,4 @@
+import { escapeSlug } from "../format.js";
 import { readFile } from "node:fs/promises";
 import type { SendEmailParams } from "@pinga/sdk";
 import { booleanFlag, listFlag, parsePair, stringFlag, type Command, type Values } from "../command.js";
@@ -144,7 +145,7 @@ async function readInput(ctx: Context, file: string): Promise<string> {
   try {
     return await readFile(file, "utf8");
   } catch (error) {
-    throw new CliError(`Não consegui ler ${file}: ${error instanceof Error ? error.message : String(error)}`);
+    throw new CliError(`Não consegui ler ${escapeSlug(file)}: ${escapeSlug(error instanceof Error ? error.message : String(error))}`);
   }
 }
 

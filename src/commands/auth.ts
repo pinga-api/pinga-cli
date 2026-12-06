@@ -1,3 +1,4 @@
+import { escapeSlug } from "../format.js";
 import { PingaError } from "@pinga/sdk";
 import { booleanFlag, type Command } from "../command.js";
 import { writeConfig } from "../config.js";
@@ -66,7 +67,7 @@ Opções:
       ctx.outJson({ profile: ctx.profile, mode, verified: verify, config_path: ctx.configFile });
       return;
     }
-    ctx.out(`Chave ${mode} gravada no perfil "${ctx.profile}" (${ctx.configFile}).`);
+    ctx.out(`Chave ${mode} gravada no perfil "${escapeSlug(ctx.profile)}" (${escapeSlug(ctx.configFile)}).`);
     if (!verify) ctx.out("A chave não foi conferida contra a API (--skip-verify).");
   },
 };

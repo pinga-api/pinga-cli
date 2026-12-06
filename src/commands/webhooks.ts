@@ -94,7 +94,7 @@ async function readSecrets(values: Parameters<Command["run"]>[1], fromEnv: strin
   const file = stringFlag(values, "secret-file");
   if (file !== undefined) {
     const text = await readFile(file, "utf8").catch((error: unknown) => {
-      throw new CliError(`Não consegui ler ${escapeSlug(file)}: ${error instanceof Error ? error.message : String(error)}`);
+      throw new CliError(`Não consegui ler ${escapeSlug(file)}: ${escapeSlug(error instanceof Error ? error.message : String(error))}`);
     });
     const firstLine = text.split(/\r?\n/)[0]?.trim();
     if (firstLine) secrets.push(firstLine);
@@ -110,6 +110,6 @@ async function readBytes(file: string): Promise<Uint8Array> {
   try {
     return new Uint8Array(await readFile(file));
   } catch (error) {
-    throw new CliError(`Não consegui ler ${escapeSlug(file)}: ${error instanceof Error ? error.message : String(error)}`);
+    throw new CliError(`Não consegui ler ${escapeSlug(file)}: ${escapeSlug(error instanceof Error ? error.message : String(error))}`);
   }
 }

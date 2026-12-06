@@ -2,7 +2,7 @@ import { chmod, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises"
 import path from "node:path";
 import { CliError } from "./errors.js";
 import type { Io } from "./io.js";
-import { escapeSlug } from "./format.js";
+import { escapeSlug, quoteSlug } from "./format.js";
 
 export const DEFAULT_PROFILE = "default";
 const PROFILE_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
@@ -41,7 +41,7 @@ export function configPath(io: Io): string {
 
 export function assertProfileName(name: string): string {
   if (!PROFILE_NAME.test(name)) {
-    throw new CliError(`Nome de perfil inválido: "${name}". Use letras, números, "-" e "_" (até 64 caracteres).`);
+    throw new CliError(`Nome de perfil inválido: ${quoteSlug(name)}. Use letras, números, "-" e "_" (até 64 caracteres).`);
   }
   return name;
 }
@@ -95,7 +95,7 @@ export async function writeConfig(file: string, config: ConfigFile): Promise<voi
     await rename(temp, file);
   } catch (error) {
     await rm(temp, { force: true });
-    throw new CliError(`Não consegui gravar ${file}: ${describe(error)}`);
+    throw new CliError(`Não consegui gravar ${escapeSlug(file)}: ${describe(error)}`);
   }
 }
 
@@ -103,8 +103,9 @@ function isNotFound(error: unknown): boolean {
   return isRecord(error) && error["code"] === "ENOENT";
 }
 
+/** Mensagem do sistema de arquivos traz o caminho cru: escapa ESC, C1 e bidi. */
 function describe(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  return escapeSlug(error instanceof Error ? error.message : String(error));
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
