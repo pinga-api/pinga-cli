@@ -1,5 +1,5 @@
 import type { CursorPageResponse } from "@pinga/sdk";
-import { apiRequest } from "../api.js";
+import { apiRequest, pathSegment } from "../api.js";
 import { booleanFlag, type Command } from "../command.js";
 import type { Context } from "../context.js";
 import { CliError, ReportedFailure } from "../errors.js";
@@ -67,10 +67,10 @@ Opções:
     const domains: SenderDomain[] = [];
     for (const item of selected) {
       if (refresh) {
-        await apiRequest<SenderDomain>(ctx, { method: "POST", path: `/v1/sender-domains/${encodeURIComponent(item.id)}/verify`, idempotent: true });
-        domains.push(await apiRequest<SenderDomain>(ctx, { method: "POST", path: `/v1/sender-domains/${encodeURIComponent(item.id)}/check-dns`, idempotent: true }));
+        await apiRequest<SenderDomain>(ctx, { method: "POST", path: `/v1/sender-domains/${pathSegment(item.id)}/verify`, idempotent: true });
+        domains.push(await apiRequest<SenderDomain>(ctx, { method: "POST", path: `/v1/sender-domains/${pathSegment(item.id)}/check-dns`, idempotent: true }));
       } else {
-        domains.push(await apiRequest<SenderDomain>(ctx, { method: "GET", path: `/v1/sender-domains/${encodeURIComponent(item.id)}` }));
+        domains.push(await apiRequest<SenderDomain>(ctx, { method: "GET", path: `/v1/sender-domains/${pathSegment(item.id)}` }));
       }
     }
 

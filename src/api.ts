@@ -1,6 +1,17 @@
 import { PingaError, SdkErrorType } from "@pinga/sdk";
 import type { Context } from "./context.js";
+import { CliError } from "./errors.js";
 import { VERSION } from "./version.js";
+
+/**
+ * Codifica um id vindo da API para entrar como um segmento do path. "." e ".." são recusados:
+ * `encodeURIComponent` não os altera e o parser de URL os resolve como segmentos de ponto
+ * (inclusive %2E%2E), o que tiraria a chamada de /v1/sender-domains/.
+ */
+export function pathSegment(id: string): string {
+  if (id === "" || id === "." || id === "..") throw new CliError(`A API devolveu um id inválido: ${JSON.stringify(id)}.`);
+  return encodeURIComponent(id);
+}
 
 const TIMEOUT_MS = 30_000;
 

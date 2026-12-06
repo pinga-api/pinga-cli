@@ -29,6 +29,24 @@ const detail = (id: string, domain: string, status: string, extra: Record<string
 const list = (...items: Array<{ id: string; domain: string; status: string }>) => ({ body: { data: items, has_more: false, next_cursor: null } });
 
 describe("pinga domains check", () => {
+  it("id \"..\" vindo da API é recusado sem sair de /v1/sender-domains/", async () => {
+    const result = await run(["domains", "check", "--refresh"], {
+      env,
+      responses: [list({ id: "..", domain: "loja.com.br", status: "verified" })],
+    });
+    expect(result.code).not.toBe(0);
+    expect(result.stderr).toContain('id inválido: ".."');
+    expect(result.requests.map((request) => request.url.pathname)).toEqual(["/v1/sender-domains"]);
+  });
+
+  it("id com barra vai codificado num único segmento", async () => {
+    const result = await run(["domains", "check"], {
+      env,
+      responses: [list({ id: "a/b", domain: "loja.com.br", status: "verified" }), { body: detail("a/b", "loja.com.br", "verified") }],
+    });
+    expect(result.requests[1]?.url.pathname).toBe("/v1/sender-domains/a%2Fb");
+  });
+
   it("domínio verificado: código 0, DKIM e checagens", async () => {
     const result = await run(["domains", "check"], {
       env,
