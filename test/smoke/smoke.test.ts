@@ -55,13 +55,13 @@ describe.skipIf(!baseUrl)("smoke do binário contra a API", () => {
   let configDir: string;
   const outputs: string[] = [];
 
-  const pinga = (args: string[], stdin?: string): Promise<CliResult> =>
+  const pinga = (args: string[], stdin?: string, extraEnv: Record<string, string> = {}): Promise<CliResult> =>
     new Promise((resolve) => {
       const child = execFile(
         process.execPath,
         [cli, ...args],
         // Sem PINGA_API_KEY no ambiente: a chave vem do perfil gravado pelo login.
-        { env: { PATH: process.env.PATH, PINGA_CONFIG_DIR: configDir }, timeout: 60_000 },
+        { env: { PATH: process.env.PATH, PINGA_CONFIG_DIR: configDir, ...extraEnv }, timeout: 60_000 },
         (error, stdout, stderr) => {
           outputs.push(stdout, stderr);
           resolve({ code: error ? (typeof error.code === "number" ? error.code : 1) : 0, stdout, stderr });
@@ -202,6 +202,64 @@ describe.skipIf(!baseUrl)("smoke do binário contra a API", () => {
     // Depois de publicar, o mesmo arquivo não gera outra versão.
     const settled = await pinga(["-p", "smoke", "templates", "push", "--dir", dir, "--json"]);
     expect(JSON.parse(settled.stdout).templates[0]).toMatchObject({ action: "unchanged", version: 2 });
+  });
+
+  it("domains check: o domínio do tenant aparece com o estado do DKIM", async () => {
+    const domain = tenant.from.split("@")[1] as string;
+    const result = await pinga(["-p", "smoke", "domains", "check", domain, "--json"]);
+    const output = JSON.parse(result.stdout) as { all_verified: boolean; domains: Array<{ domain: string; status: string; dkim: { status: string } }> };
+    expect(output.domains.map((item) => item.domain)).toEqual([domain]);
+    expect(result.code).toBe(output.all_verified ? 0 : 1);
+    expect(output.domains[0]?.dkim.status).toBeTruthy();
+  });
+
+  // Só na stack de E2E: o webhook-receiver dela captura a entrega assinada pelo worker de verdade.
+  it.skipIf(process.env.PINGA_SMOKE_PROVISION !== "1")("webhooks verify confere uma assinatura gerada pela Pinga", async () => {
+    const receiver = process.env.PINGA_SMOKE_WEBHOOK_RECEIVER ?? "http://localhost:9000";
+    const internal = process.env.PINGA_SMOKE_WEBHOOK_RECEIVER_INTERNAL ?? "http://webhook-receiver:9000";
+    const key = `cli-smoke-${runId}`;
+    const api = (method: string, route: string, body?: unknown) =>
+      fetch(`${baseUrl}${route}`, {
+        method,
+        headers: {
+          Authorization: `Bearer ${tenant.apiKey}`,
+          "Content-Type": "application/json",
+          "Idempotency-Key": `${key}-${route}`,
+        },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+
+    const created = await api("POST", "/v1/webhooks", { url: `${internal}/capture/${key}`, events: ["email.delivered"], description: key });
+    expect(created.status).toBe(201);
+    const webhook = (await created.json()) as { webhook: { id: string }; secret: string };
+    expect((await api("POST", `/v1/webhooks/${webhook.webhook.id}/test`)).status).toBeLessThan(300);
+
+    let captured: { headers: Record<string, string>; body: string } | undefined;
+    const deadline = Date.now() + 30_000;
+    while (!captured && Date.now() < deadline) {
+      const response = await fetch(`${receiver}/capture/${key}/last`);
+      if (response.status === 200) captured = ((await response.json()) as { captured?: typeof captured }).captured;
+      if (!captured) await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+    expect(captured, "o webhook de teste não chegou ao receiver").toBeDefined();
+
+    const bodyFile = path.join(path.dirname(configDir), "webhook-body.json");
+    await writeFile(bodyFile, captured!.body);
+    const signature = captured!.headers["x-webhook-signature"] as string;
+
+    const valid = await pinga(["webhooks", "verify", "--payload-file", bodyFile, "--signature", signature, "--json"], undefined, {
+      PINGA_WEBHOOK_SECRET: webhook.secret,
+    });
+    expect(valid.stderr).toBe("");
+    expect(valid.code).toBe(0);
+    expect(JSON.parse(valid.stdout)).toMatchObject({ valid: true });
+    expect(valid.stdout).not.toContain(webhook.secret);
+
+    const wrong = await pinga(["webhooks", "verify", "--payload-file", bodyFile, "--signature", signature], undefined, {
+      PINGA_WEBHOOK_SECRET: "whsec_outro_segredo_qualquer",
+    });
+    expect(wrong.code).toBe(1);
+    expect(wrong.stderr).toContain("signature_mismatch");
   });
 
   it("login com chave revogada ou inexistente é recusado sem gravar", async () => {
