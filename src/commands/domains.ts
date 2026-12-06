@@ -3,7 +3,7 @@ import { apiRequest, pathSegment } from "../api.js";
 import { booleanFlag, type Command } from "../command.js";
 import type { Context } from "../context.js";
 import { CliError, ReportedFailure } from "../errors.js";
-import { table } from "../format.js";
+import { escapeSlug, table } from "../format.js";
 
 // Tipos do contrato público (`SenderDomainListItem`, `SenderDomainDetailResponse`), escritos à mão
 // enquanto o SDK não cobre domínios remetentes. Só os campos que o comando usa.
@@ -59,7 +59,7 @@ Opções:
     const wanted = names.map((name) => name.toLowerCase().replace(/\.$/, ""));
     const missing = wanted.filter((name) => !all.some((domain) => domain.domain.toLowerCase() === name));
     if (missing.length > 0) {
-      throw new CliError(`Domínio não encontrado nesta organização: ${missing.join(", ")}. Rode \`pinga domains check\` para ver todos.`);
+      throw new CliError(`Domínio não encontrado nesta organização: ${missing.map(escapeSlug).join(", ")}. Rode \`pinga domains check\` para ver todos.`);
     }
     const selected = wanted.length > 0 ? all.filter((domain) => wanted.includes(domain.domain.toLowerCase())) : all;
 
@@ -103,14 +103,14 @@ async function listDomains(ctx: Context): Promise<SenderDomainListItem[]> {
 }
 
 function describe(domain: SenderDomain): string {
-  const lines = [`${domain.domain}  ${domain.status}${domain.nickname ? `  (${domain.nickname})` : ""}${domain.managed ? "  [gerenciado pela Pinga]" : ""}`];
-  lines.push(`  DKIM   ${domain.dkim.status} (${domain.dkim.tokens_count} chave(s))`);
+  const lines = [`${escapeSlug(domain.domain)}  ${escapeSlug(domain.status)}${domain.nickname ? `  (${escapeSlug(domain.nickname)})` : ""}${domain.managed ? "  [gerenciado pela Pinga]" : ""}`];
+  lines.push(`  DKIM   ${escapeSlug(domain.dkim.status)} (${domain.dkim.tokens_count} chave(s))`);
   for (const [label, check] of [["SPF", domain.spf], ["DMARC", domain.dmarc], ["MX", domain.mx]] as const) {
-    if (check) lines.push(`  ${label.padEnd(5)}  ${check.status}${check.record ? `  ${check.record}` : ""}`);
+    if (check) lines.push(`  ${label.padEnd(5)}  ${escapeSlug(check.status)}${check.record ? `  ${escapeSlug(check.record)}` : ""}`);
   }
-  if (domain.verified_at) lines.push(`  Verificado em ${domain.verified_at}`);
-  if (domain.last_checked_at) lines.push(`  Última checagem ${domain.last_checked_at}`);
-  if (domain.last_check_error) lines.push(`  Erro na última checagem: ${domain.last_check_error}`);
+  if (domain.verified_at) lines.push(`  Verificado em ${escapeSlug(domain.verified_at)}`);
+  if (domain.last_checked_at) lines.push(`  Última checagem ${escapeSlug(domain.last_checked_at)}`);
+  if (domain.last_check_error) lines.push(`  Erro na última checagem: ${escapeSlug(domain.last_check_error)}`);
 
   // Domínio pendente: todos os registros. Verificado: só o SPF/DMARC recomendado que a última checagem
   // de DNS achou ausente ou em conflito (o DKIM já está resolvido).
