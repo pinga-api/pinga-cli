@@ -60,7 +60,7 @@ export function fakeFetch(responses: FakeResponse[]) {
 
 export interface RunOptions {
   env?: Record<string, string | undefined>;
-  stdin?: string;
+  stdin?: string | Array<string | Uint8Array>;
   responses?: FakeResponse[];
   configDir?: string;
 }
@@ -80,7 +80,7 @@ export async function run(argv: string[], options: RunOptions = {}): Promise<Run
   let stdout = "";
   let stderr = "";
   const io: Io = {
-    stdin: Readable.from(options.stdin === undefined ? [] : [options.stdin]) as unknown as Io["stdin"],
+    stdin: Readable.from(options.stdin === undefined ? [] : Array.isArray(options.stdin) ? options.stdin : [options.stdin]) as unknown as Io["stdin"],
     stdout: { write: (chunk: string) => (stdout += chunk) },
     stderr: { write: (chunk: string) => (stderr += chunk) },
     env: { PINGA_CONFIG_DIR: configDir, ...options.env },

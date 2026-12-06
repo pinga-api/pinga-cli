@@ -27,6 +27,7 @@ export class Context {
   readonly #baseUrlFlag: string | undefined;
   /** Chaves conhecidas nesta execução, para a redação de toda saída. */
   readonly #secrets: string[] = [];
+  readonly #shortSecrets: string[] = [];
   #config: ConfigFile | undefined;
 
   constructor(io: Io, flags: GlobalFlags) {
@@ -39,8 +40,13 @@ export class Context {
     if (envKey) this.#secrets.push(envKey);
   }
 
-  rememberSecret(secret: string): void {
-    this.#secrets.push(secret);
+  /**
+   * `anyLength`: redige mesmo se for curto (segredo de webhook informado pelo usuário). Sem ele,
+   * vale o mínimo de 8 caracteres do `redact`, para não mutilar a saída com trechos comuns.
+   */
+  rememberSecret(secret: string, options: { anyLength?: boolean } = {}): void {
+    if (options.anyLength) this.#shortSecrets.push(secret);
+    else this.#secrets.push(secret);
   }
 
   async config(): Promise<ConfigFile> {
@@ -93,12 +99,12 @@ export class Context {
 
   /** Escreve uma linha no stdout, já redigida. */
   out(text = ""): void {
-    this.io.stdout.write(`${redact(text, this.#secrets)}\n`);
+    this.io.stdout.write(`${redact(text, this.#secrets, this.#shortSecrets)}\n`);
   }
 
   /** Escreve uma linha no stderr, já redigida. Avisos e progresso, nunca o resultado. */
   err(text = ""): void {
-    this.io.stderr.write(`${redact(text, this.#secrets)}\n`);
+    this.io.stderr.write(`${redact(text, this.#secrets, this.#shortSecrets)}\n`);
   }
 
   /** Resultado em `--json`: um documento JSON no stdout. */
@@ -111,6 +117,6 @@ export class Context {
   }
 
   redact(text: string): string {
-    return redact(text, this.#secrets);
+    return redact(text, this.#secrets, this.#shortSecrets);
   }
 }

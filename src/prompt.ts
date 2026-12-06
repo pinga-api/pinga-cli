@@ -72,6 +72,16 @@ async function readFirstLine(stdin: InputStream): Promise<string> {
   return buffer;
 }
 
+/**
+ * Lê a entrada padrão inteira como bytes, sem decodificar: um caractere multibyte partido entre
+ * chunks, ou um byte que não é UTF-8, chega intacto (`webhooks verify` assina sobre os bytes).
+ */
+export async function readAllBytes(stdin: InputStream): Promise<Uint8Array> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of stdin) chunks.push(typeof chunk === "string" ? Buffer.from(chunk, "utf8") : Buffer.from(chunk));
+  return new Uint8Array(Buffer.concat(chunks));
+}
+
 /** Lê a entrada padrão inteira (`--html-file -`). */
 export async function readAll(stdin: InputStream): Promise<string> {
   let buffer = "";
