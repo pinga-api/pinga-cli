@@ -75,6 +75,17 @@ describe("pinga templates pull", () => {
     await expect(readdir(root)).resolves.toEqual([]);
   });
 
+  it("slug com caractere de controle sai escapado na mensagem de erro", async () => {
+    const dir = path.join(await workdir(), "templates");
+    const result = await run(["templates", "pull", "--dir", dir], {
+      env,
+      responses: [{ body: { data: [{ id: "t1", slug: "x\u001b[31my" }], has_more: false } }],
+    });
+    expect(result.code).not.toBe(0);
+    expect(result.stderr).not.toContain("\u001b");
+    expect(result.stderr).toContain("\\u001b");
+  });
+
   it("slug inválido no meio não deixa arquivo parcial: nada é gravado", async () => {
     const dir = path.join(await workdir(), "templates");
     const result = await run(["templates", "pull", "--dir", dir], {

@@ -60,7 +60,7 @@ Opções:
     const invalid = targets.filter((target) => !SAFE_SLUG.test(target.slug)).map((target) => target.slug);
     if (invalid.length > 0) {
       throw new CliError(
-        `Slug ${invalid.map((slug) => `"${slug}"`).join(", ")} não serve como nome de diretório; nada foi gravado. Baixe com outro nome à mão.`,
+        `Slug ${invalid.map((slug) => JSON.stringify(slug)).join(", ")} não serve como nome de diretório; nada foi gravado. Baixe com outro nome à mão.`,
       );
     }
 
