@@ -1,6 +1,6 @@
 {
   "name": "pinga-cli",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "CLI oficial do Pinga — API de email transacional (pinga.api.br)",
   "license": "MIT",
   "author": "Pinga <dev@pinga.api.br>",

@@ -146,7 +146,7 @@ jobs:
         run: |
           mkdir -p pkg
           npm pack --ignore-scripts --pack-destination pkg
-          test -f "pkg/pinga-cli-${VERSION}.tgz"
+          test -f "./pkg/pinga-cli-${VERSION}.tgz"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: npm-tarball
@@ -171,9 +171,11 @@ jobs:
         with:
           name: npm-tarball
           path: pkg
+      # "./" é obrigatório: sem ele o npm lê "pkg/<arquivo>.tgz" como atalho GitHub (dono/repo) e tenta
+      # git ls-remote em github.com/pkg/... (foi o que derrubou o v0.2.0).
       - env:
           VERSION: ${{ needs.check.outputs.version }}
-        run: npm publish "pkg/pinga-cli-${VERSION}.tgz" --provenance --access public --ignore-scripts
+        run: npm publish "./pkg/pinga-cli-${VERSION}.tgz" --provenance --access public --ignore-scripts
 
   assets:
     needs: [check, smoke]
