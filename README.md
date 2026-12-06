@@ -27,7 +27,7 @@ npx pinga-cli --help
 `SHA256SUMS`:
 
 ```bash
-version=0.2.1 target=linux-x64
+version=0.2.2 target=linux-x64
 curl -fsSLO "https://github.com/pinga-api/pinga-cli/releases/download/v${version}/pinga-v${version}-${target}.tar.gz"
 curl -fsSLO "https://github.com/pinga-api/pinga-cli/releases/download/v${version}/SHA256SUMS"
 sha256sum --check --ignore-missing SHA256SUMS   # no macOS: shasum -a 256 --check --ignore-missing SHA256SUMS
