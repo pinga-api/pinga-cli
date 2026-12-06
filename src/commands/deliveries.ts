@@ -1,6 +1,6 @@
 import type { Delivery, DeliveryListItem, ListDeliveriesParams } from "@pinga/sdk";
 import { booleanFlag, integerFlag, stringFlag, type Command } from "../command.js";
-import { table } from "../format.js";
+import { escapeSlug, table } from "../format.js";
 
 export const deliveriesList: Command = {
   name: ["deliveries", "list"],
@@ -123,10 +123,10 @@ function describeDelivery(delivery: Delivery): string {
     [
       "Template",
       delivery.template
-        ? `${delivery.template.slug}${delivery.template.version != null ? ` (v${delivery.template.version})` : ""}`
+        ? `${escapeSlug(delivery.template.slug)}${delivery.template.version != null ? ` (v${delivery.template.version})` : ""}`
         : null,
     ],
-    ["Tipo de notificação", delivery.notification_type?.slug],
+    ["Tipo de notificação", delivery.notification_type ? escapeSlug(delivery.notification_type.slug) : null],
     ["Provedor", delivery.provider],
     ["Falha", delivery.failure_reason],
     ["Reenvio de", delivery.resend_of_delivery_id],

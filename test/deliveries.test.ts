@@ -91,6 +91,14 @@ describe("pinga deliveries get", () => {
     expect(sent).toBeLessThan(delivered);
   });
 
+  it("escapa ESC, C1 e bidi do slug vindo da API", async () => {
+    const body = { ...detail, template: { id: "t1", slug: "x\u001b[31m\u009b\u202ey", version: 3 } };
+    const result = await run(["deliveries", "get", "d1"], { env, responses: [{ body }] });
+
+    expect(result.stdout).not.toMatch(/[\u001b\u009b\u202e]/);
+    expect(result.stdout).toContain("Template:            x\\u001b[31m\\u009b\\u202ey (v3)");
+  });
+
   it("--html imprime só o HTML renderizado", async () => {
     const result = await run(["deliveries", "get", "d1", "--html"], { env, responses: [{ body: detail }] });
     expect(result.stdout).toBe("<p>Oi Ana</p>");

@@ -17,7 +17,15 @@ function clean(value: string): string {
   return value.replace(/[\r\n\t]+/g, " ");
 }
 
-/** Slug entre aspas para mensagens de erro; escapa controles (inclusive DEL), que `JSON.stringify` deixa passar. */
+/** Controles C0/C1, DEL, zero-width, separadores de linha e bidi que mexeriam no terminal. */
+const UNSAFE = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g;
+
+/** Slug para saída comum: igual ao original, mas com caracteres perigosos como `\uXXXX`. */
+export function escapeSlug(slug: string): string {
+  return slug.replace(UNSAFE, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+}
+
+/** Slug entre aspas para mensagens de erro; escapa o que `JSON.stringify` deixa passar (DEL, C1, bidi...). */
 export function quoteSlug(slug: string): string {
-  return JSON.stringify(slug).replace(/[\u007f-\u009f]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+  return escapeSlug(JSON.stringify(slug));
 }
