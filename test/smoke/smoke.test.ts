@@ -120,6 +120,18 @@ describe.skipIf(!baseUrl)("smoke do binário contra a API", () => {
     expect(deliveryId).toMatch(/^[0-9a-f-]{36}$/);
   });
 
+  it("emails validate recusa sintaxe inválida com código 1 e devolve o objeto da API", async () => {
+    // Sintaxe não depende do DNS da stack, então o resultado é determinístico em qualquer ambiente.
+    const json = await pinga(["-p", "smoke", "emails", "validate", "sem-arroba.exemplo", "--json"]);
+    expect(json.code).toBe(1);
+    expect(JSON.parse(json.stdout)).toMatchObject({ result: "undeliverable", reason: "invalid_syntax" });
+
+    const human = await pinga(["-p", "smoke", "emails", "validate", "sem-arroba.exemplo"]);
+    expect(human.code).toBe(1);
+    expect(human.stdout).toContain("Resultado: não entregável (undeliverable)");
+    expect(human.stdout).toContain("Motivo: sintaxe inválida (invalid_syntax)");
+  });
+
   it("deliveries list encontra a entrega pelo destinatário", async () => {
     const result = await pinga(["-p", "smoke", "deliveries", "list", "--recipient", tenant.to, "--json"]);
     expect(result.code).toBe(0);

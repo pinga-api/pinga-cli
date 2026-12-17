@@ -5,7 +5,7 @@
     "": {
       "name": "pinga-cli",
       "dependencies": {
-        "@pinga/sdk": "^0.1.0",
+        "@pinga/sdk": "^0.2.0",
       },
       "devDependencies": {
         "@types/node": "^22.10.0",
@@ -69,7 +69,7 @@
 
     "@jridgewell/sourcemap-codec": ["@jridgewell/sourcemap-codec@1.6.0", "", {}, "sha512-T7jf+5zgsZHwNJ4lvQ7/aezbyk0nNX+zJVWpmHA7VYsEx7a7qr5Rg5IbtJFqkgze5Y2sruq1RUY8Q837Od7iFw=="],
 
-    "@pinga/sdk": ["@pinga/sdk@0.1.0", "", {}, "sha512-qSxcBtcMV9Y/0grrc862MS78cic1SRGUzoOKZwbYCh8npvp9m22YTjQxYNhser9DuHMrsQkQYZABozxQWJCbVg=="],
+    "@pinga/sdk": ["@pinga/sdk@0.2.0", "", {}, "sha512-BJYI7emUA+7u+lfGT4fiEjH7gnuidpRmEvR7RyZ9UU4pEg6OAcuxWBj8jMgOB7nGH8+VjnHguVjRL/XLuU8sxQ=="],
 
     "@rollup/rollup-android-arm-eabi": ["@rollup/rollup-android-arm-eabi@4.70.0", "", { "os": "android", "cpu": "arm" }, "sha512-GvblXKeO/rBZ4swnV598HlKjmdAx2W7GRP2qhl6I2gRrezdhbeSRsqBeIKuJt73QeuJ/JiHvvlJyRxs8GKlQyg=="],
 

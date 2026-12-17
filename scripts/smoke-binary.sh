@@ -11,7 +11,12 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
 if [ -f "$base.zip" ]; then
-  unzip -q "$base.zip" -d "$work"
+  if command -v unzip > /dev/null; then
+    unzip -q "$base.zip" -d "$work"
+  else
+    # A imagem windows-latest deixou de trazer unzip no Git Bash; o bsdtar do Windows lê zip.
+    /c/Windows/System32/tar.exe -xf "$base.zip" -C "$work"
+  fi
   bin="$work/pinga.exe"
 else
   tar -xzf "$base.tar.gz" -C "$work"

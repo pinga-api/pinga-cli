@@ -27,7 +27,7 @@ npx pinga-cli --help
 `SHA256SUMS`:
 
 ```bash
-version=0.2.2 target=linux-x64
+version=0.3.0 target=linux-x64
 curl -fsSLO "https://github.com/pinga-api/pinga-cli/releases/download/v${version}/pinga-v${version}-${target}.tar.gz"
 curl -fsSLO "https://github.com/pinga-api/pinga-cli/releases/download/v${version}/SHA256SUMS"
 sha256sum --check --ignore-missing SHA256SUMS   # no macOS: shasum -a 256 --check --ignore-missing SHA256SUMS
@@ -89,6 +89,31 @@ acrescenta header (repita para vários).
 `--category` é obrigatório: é a categoria de consentimento do envio (`transactional` existe em toda
 organização). O envio é assíncrono: a resposta diz que a Pinga aceitou o trabalho, não que o email
 chegou.
+
+## Validar endereço
+
+```bash
+pinga emails validate ana@gmial.com
+```
+
+```
+Email: ana@gmial.com
+Resultado: não entregável (undeliverable)
+Motivo: provável erro de digitação no domínio (likely_typo)
+Você quis dizer: ana@gmail.com?
+```
+
+Confere sintaxe, se o domínio recebe email e erros de digitação comuns no domínio, sem enviar nada.
+Use antes de cadastrar um destinatário, por exemplo num formulário.
+
+- Resultados: `deliverable`, `undeliverable` (com o motivo: `invalid_syntax`, `likely_typo`,
+  `undeliverable_domain`, e uma sugestão quando houver) e `unknown`, quando não deu para conferir o
+  domínio agora — a API deixa o envio passar nesse caso;
+- sai com `0` em `deliverable`, `1` em `undeliverable` e `0` em `unknown` (com aviso no stderr), o que
+  serve para scripts: `pinga emails validate "$email" > /dev/null && ...`;
+- `--json` imprime a resposta da API como veio (`email`, `result`, `reason`, `suggestion`), com os
+  mesmos códigos de saída;
+- uma chave de escopo `send` basta.
 
 ## Entregas
 
@@ -185,6 +210,8 @@ pinga webhooks verify --payload-file corpo.json --signature "t=1764950000,v1=525
   `{ "error": { "type", "status", "title", "detail", "trace_id", "errors", "variable_errors" } }`.
 - Códigos de saída: `0` sucesso, `1` falha (API, rede, configuração), `2` erro de uso (flag
   desconhecida, argumento faltando).
+  `webhooks verify` e `emails validate` também saem com `1` quando a resposta é negativa (assinatura
+  que não confere, endereço `undeliverable`).
 - A API key nunca aparece na saída do CLI, nem em `--json`, nem em mensagem de erro. O mesmo vale
   para o segredo de webhook.
 

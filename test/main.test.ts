@@ -12,7 +12,7 @@ describe("despachante", () => {
   it("--help lista os comandos e sai com 0; sem argumento, sai com 2", async () => {
     const help = await run(["--help"]);
     expect(help.code).toBe(0);
-    for (const command of ["login", "logout", "emails send", "deliveries list", "deliveries get"]) {
+    for (const command of ["login", "logout", "emails send", "emails validate", "deliveries list", "deliveries get"]) {
       expect(help.stdout).toContain(command);
     }
     expect((await run([])).code).toBe(2);
