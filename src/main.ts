@@ -3,7 +3,7 @@ import { parseArgs } from "node:util";
 import type { Command, OptionsConfig, Values } from "./command.js";
 import { login, logout } from "./commands/auth.js";
 import { deliveriesGet, deliveriesList } from "./commands/deliveries.js";
-import { emailsSend } from "./commands/emails.js";
+import { emailsSend, emailsValidate } from "./commands/emails.js";
 import { domainsCheck } from "./commands/domains.js";
 import { templatesPull, templatesPush } from "./commands/templates.js";
 import { webhooksVerify } from "./commands/webhooks.js";
@@ -17,6 +17,7 @@ export const COMMANDS: readonly Command[] = [
   login,
   logout,
   emailsSend,
+  emailsValidate,
   deliveriesList,
   deliveriesGet,
   templatesPull,

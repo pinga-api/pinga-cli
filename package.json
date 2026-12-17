@@ -1,6 +1,6 @@
 {
   "name": "pinga-cli",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "description": "CLI oficial do Pinga — API de email transacional (pinga.api.br)",
   "license": "MIT",
   "author": "Pinga <dev@pinga.api.br>",
@@ -41,7 +41,7 @@
     "build:bin": "bun build src/cli.ts --compile --minify --outfile bin/pinga"
   },
   "dependencies": {
-    "@pinga/sdk": "^0.1.0"
+    "@pinga/sdk": "^0.2.0"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

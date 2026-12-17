@@ -141,3 +141,99 @@ describe("pinga emails send", () => {
     });
   });
 });
+
+describe("pinga emails validate", () => {
+  const validation = (body: Record<string, unknown>) => ({ status: 200, body: { email: "ana@exemplo.com.br", reason: null, suggestion: null, ...body } });
+
+  it("deliverable sai com 0 e manda o endereço no corpo", async () => {
+    const result = await run(["emails", "validate", "ana@exemplo.com.br"], { env, responses: [validation({ result: "deliverable" })] });
+
+    expect(result.code).toBe(0);
+    const [request] = result.requests;
+    expect(request?.method).toBe("POST");
+    expect(request?.url.pathname).toBe("/v1/emails/validate");
+    expect(request?.body).toEqual({ email: "ana@exemplo.com.br" });
+    expect(result.stdout).toContain("Email: ana@exemplo.com.br");
+    expect(result.stdout).toContain("Resultado: entregável (deliverable)");
+    expect(result.stdout).not.toContain("Motivo:");
+    expect(result.stdout).not.toContain("Você quis dizer");
+    expect(result.stderr).toBe("");
+  });
+
+  it("undeliverable sai com 1, com motivo e sugestão", async () => {
+    const result = await run(["emails", "validate", "ana@gmial.com"], {
+      env,
+      responses: [validation({ email: "ana@gmial.com", result: "undeliverable", reason: "likely_typo", suggestion: "ana@gmail.com" })],
+    });
+
+    expect(result.code).toBe(1);
+    expect(result.stdout).toContain("Resultado: não entregável (undeliverable)");
+    expect(result.stdout).toContain("Motivo: provável erro de digitação no domínio (likely_typo)");
+    expect(result.stdout).toContain("Você quis dizer: ana@gmail.com?");
+    expect(result.stderr).toBe("");
+  });
+
+  it("undeliverable sem sugestão não mostra a linha de sugestão", async () => {
+    const result = await run(["emails", "validate", "ana@"], {
+      env,
+      responses: [validation({ email: "ana@", result: "undeliverable", reason: "invalid_syntax" })],
+    });
+    expect(result.code).toBe(1);
+    expect(result.stdout).toContain("Motivo: sintaxe inválida (invalid_syntax)");
+    expect(result.stdout).not.toContain("Você quis dizer");
+  });
+
+  it("unknown sai com 0 e avisa no stderr", async () => {
+    const result = await run(["emails", "validate", "ana@exemplo.com.br"], { env, responses: [validation({ result: "unknown" })] });
+
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain("Resultado: indeterminado (unknown)");
+    expect(result.stderr).toContain("Aviso: não foi possível conferir o domínio agora");
+  });
+
+  it("--json imprime o objeto da API e mantém o código de saída", async () => {
+    const body = { email: "ana@gmial.com", result: "undeliverable", reason: "likely_typo", suggestion: "ana@gmail.com" };
+    const result = await run(["emails", "validate", "ana@gmial.com", "--json"], { env, responses: [{ status: 200, body }] });
+
+    expect(result.code).toBe(1);
+    expect(JSON.parse(result.stdout)).toEqual(body);
+    expect(result.stderr).toBe("");
+
+    const unknown = await run(["emails", "validate", "ana@exemplo.com.br", "--json"], { env, responses: [validation({ result: "unknown" })] });
+    expect(unknown.code).toBe(0);
+    expect(JSON.parse(unknown.stdout)).toMatchObject({ result: "unknown" });
+    expect(unknown.stderr).toContain("Aviso:");
+  });
+
+  it("valor de resultado novo da API sai como veio, com código 0", async () => {
+    const result = await run(["emails", "validate", "ana@exemplo.com.br"], { env, responses: [validation({ result: "risky", reason: "novo_motivo" })] });
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain("Resultado: risky");
+    expect(result.stdout).toContain("Motivo: novo_motivo");
+  });
+
+  it("erro da API sai com 1 e mostra o Problem Details", async () => {
+    const result = await run(["emails", "validate", "ana@exemplo.com.br"], { env, responses: [problem(400)] });
+    expect(result.code).toBe(1);
+    expect(result.stdout).toBe("");
+    expect(result.stderr).toContain("Validation failed");
+  });
+
+  it.each([
+    [["emails", "validate"], "espera <email>"],
+    [["emails", "validate", "a@b.com", "c@d.com"], "espera <email>"],
+  ])("erro de uso %j sai com código 2 sem chamar a API", async (argv, message) => {
+    const result = await run(argv, { env });
+    expect(result.code).toBe(2);
+    expect(result.stderr).toContain(message);
+    expect(result.requests).toHaveLength(0);
+  });
+
+  it("--help descreve o comando e os códigos de saída", async () => {
+    const result = await run(["emails", "validate", "--help"]);
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain("Uso: pinga emails validate <email>");
+    expect(result.stdout).toContain("Sai com código 0 em deliverable, 1 em undeliverable");
+    expect(result.requests).toHaveLength(0);
+  });
+});

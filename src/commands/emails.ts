@@ -1,9 +1,9 @@
 import { escapeSlug } from "../format.js";
 import { readFile } from "node:fs/promises";
-import type { SendEmailParams } from "@pinga/sdk";
+import type { EmailValidation, SendEmailParams } from "@pinga/sdk";
 import { booleanFlag, listFlag, parsePair, stringFlag, type Command, type Values } from "../command.js";
 import type { Context } from "../context.js";
-import { CliError, UsageError } from "../errors.js";
+import { CliError, ReportedFailure, UsageError } from "../errors.js";
 import { readAll } from "../prompt.js";
 
 export const emailsSend: Command = {
@@ -80,6 +80,65 @@ Comum:
     ctx.out(`Envio aceito: ${escapeSlug(response.delivery_id)} (${escapeSlug(response.status)})`);
     if (response.blocked_reason) ctx.out(`Bloqueado: ${escapeSlug(response.blocked_reason)}`);
     ctx.err(`Acompanhe com: pinga deliveries get ${escapeSlug(response.delivery_id)}`);
+  },
+};
+
+const RESULT_LABELS: Record<string, string> = {
+  deliverable: "entregável",
+  undeliverable: "não entregável",
+  unknown: "indeterminado",
+};
+
+const REASON_LABELS: Record<string, string> = {
+  invalid_syntax: "sintaxe inválida",
+  likely_typo: "provável erro de digitação no domínio",
+  undeliverable_domain: "o domínio não recebe email",
+};
+
+/** Rótulo em pt-BR seguido do valor da API; valor novo (a união é aberta) sai só como veio. */
+function label(labels: Record<string, string>, value: string): string {
+  const known = labels[value];
+  return known ? `${known} (${escapeSlug(value)})` : escapeSlug(value);
+}
+
+export const emailsValidate: Command = {
+  name: ["emails", "validate"],
+  summary: "Confere se um endereço parece capaz de receber email (sintaxe, domínio, digitação)",
+  help: `Uso: pinga emails validate <email>
+
+Confere um endereço antes de enviar: sintaxe, se o domínio recebe email e erros de digitação
+comuns no domínio (ex.: gmial.com). Não envia nada e não consulta a caixa postal.
+
+  pinga emails validate ana@gmial.com
+
+Resultados:
+  deliverable    o endereço parece capaz de receber email
+  undeliverable  não adianta enviar; o motivo diz por quê (invalid_syntax, likely_typo,
+                 undeliverable_domain) e, quando houver, vem uma sugestão de correção
+  unknown        não deu para conferir o domínio agora; a API deixa o envio passar
+
+Sai com código 0 em deliverable, 1 em undeliverable e 0 em unknown (com aviso no stderr).
+Com --json, imprime a resposta da API como veio.`,
+  options: {},
+  positionals: { min: 1, max: 1, names: "<email>" },
+  async run(ctx, _values, positionals) {
+    const email = positionals[0] as string;
+    const pinga = await ctx.client();
+    const validation: EmailValidation = await pinga.emails.validate(email);
+
+    if (ctx.json) {
+      ctx.outJson(validation);
+    } else {
+      ctx.out(`Email: ${escapeSlug(validation.email)}`);
+      ctx.out(`Resultado: ${label(RESULT_LABELS, validation.result)}`);
+      if (validation.reason) ctx.out(`Motivo: ${label(REASON_LABELS, validation.reason)}`);
+      if (validation.suggestion) ctx.out(`Você quis dizer: ${escapeSlug(validation.suggestion)}?`);
+    }
+
+    if (validation.result === "unknown") {
+      ctx.err("Aviso: não foi possível conferir o domínio agora; a API deixa o envio passar.");
+    }
+    if (validation.result === "undeliverable") throw new ReportedFailure();
   },
 };
 
